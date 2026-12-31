@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
 import test from 'node:test';
 
 import {
@@ -266,6 +268,10 @@ test('Cordis apply(ctx, config) auto-registers PID, registers tools, forwards ev
       logger: () => ({ info() {}, warn() {}, debug() {} }),
     };
 
+    // 提前监听事件，apply() 应立即启动（不依赖可能已触发过的 ready 事件！）
+    const connectedPromise = new Promise((resolve) => ctx.on('fssentry/connected', resolve));
+    const uiReadyPromise = new Promise((resolve) => ctx.on('fssentry/ui-ready', resolve));
+
     apply(ctx, {
       pipeName,
       token,
@@ -285,10 +291,6 @@ test('Cordis apply(ctx, config) auto-registers PID, registers tools, forwards ev
     assert.equal(registeredTools.has('fssentry_restore'), false);
     assert.ok(provided.get('fssentry'));
 
-    // 触发 ready，等待自动注册自身 PID 与独立 Web UI 就绪
-    const connectedPromise = new Promise((resolve) => ctx.on('fssentry/connected', resolve));
-    const uiReadyPromise = new Promise((resolve) => ctx.on('fssentry/ui-ready', resolve));
-    ctx.emit('ready');
     const [connPayload, uiReady] = await Promise.all([connectedPromise, uiReadyPromise]);
     assert.equal(connPayload.pid, process.pid);
     assert.equal(mock.monitoredPids.has(process.pid), true);
@@ -358,15 +360,14 @@ test('Cordis apply(ctx, config) auto-registers PID, registers tools, forwards ev
   }
 });
 
-test('Cordis apply supports DSH Desktop sidebarRightTabs two-phase slot registration & ctx.web', async () => {
+test('Cordis apply mounts directly onto DSH host webServer at /__fssentry via effect()', async () => {
   const pipeName = `\\\\.\\pipe\\dsh_fssentry_hostweb_test_${process.pid}_${Date.now()}`;
   const token = 'host-web-tok';
   const mock = await startMockFssentryPipeServer(pipeName, token);
 
   try {
     const webRoutes = [];
-    const rightTabs = [];
-    const slotEntries = [];
+    const effectCleanups = [];
     const listeners = new Map();
     const ctx = {
       on(ev, fn) {
@@ -376,21 +377,13 @@ test('Cordis apply supports DSH Desktop sidebarRightTabs two-phase slot registra
       emit(ev, payload) {
         for (const fn of listeners.get(ev) || []) fn(payload);
       },
-      web: {
+      effect(fn) {
+        const clean = fn();
+        if (typeof clean === 'function') effectCleanups.push(clean);
+      },
+      webServer: {
         register(route) {
           webRoutes.push(route);
-          return () => {};
-        },
-      },
-      sidebarRightTabs: {
-        register(def) {
-          rightTabs.push(def);
-          return () => {};
-        },
-      },
-      slots: {
-        register(slot, entry) {
-          slotEntries.push({ slot, entry });
           return () => {};
         },
       },
@@ -403,27 +396,88 @@ test('Cordis apply supports DSH Desktop sidebarRightTabs two-phase slot registra
       autoRegisterPid: false,
       subscribeEvents: false,
       enableWebUi: true,
-      webBasePath: '/plugins/fssentry',
+      webBasePath: '/__fssentry',
       enableStandaloneUi: true,
     });
 
     assert.equal(webRoutes.length, 1);
     assert.equal(webRoutes[0].kind, 'prefix');
-    assert.equal(webRoutes[0].path, '/plugins/fssentry');
-    assert.equal(rightTabs.length, 1);
-    assert.equal(rightTabs[0].id, 'fssentry');
-    assert.equal(rightTabs[0].title(), '文件快照');
-    assert.equal(slotEntries.length, 1);
-    assert.deepEqual(slotEntries[0].slot, { name: 'sidebar.right.pane.tab', key: 'fssentry' });
-    assert.equal(slotEntries[0].entry.embedUrl, '/plugins/fssentry/?embed=1');
-    assert.equal(api.getUiUrl(), '/plugins/fssentry/');
+    assert.equal(webRoutes[0].path, '/__fssentry');
+    assert.equal(api.getUiUrl(), '/__fssentry/');
+    assert.equal(effectCleanups.length, 1);
 
+    for (const c of effectCleanups) c();
     for (const fn of listeners.get('dispose') || []) {
       await fn();
     }
   } finally {
     await mock.close();
   }
+});
+
+test('DSH browser client bundle (./client) registers conversation.view, settings.section & plugins.bundle.config slots', () => {
+  const clientCode = fs.readFileSync(
+    path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../web/dsh-client.js'),
+    'utf8',
+  );
+
+  let loadedEntry = null;
+  const sandbox = {
+    window: {
+      __ModuleLoader__: {
+        load(entry) {
+          loadedEntry = entry;
+        },
+      },
+    },
+    globalThis: {},
+  };
+  vm.runInNewContext(clientCode, sandbox);
+
+  assert.ok(loadedEntry);
+  assert.equal(loadedEntry.id, 'dsh-plugin-fssentry');
+
+  const fakeReact = {
+    createElement: (type, props, ...children) => ({ type, props, children }),
+    useRef: (v) => ({ current: v }),
+    useState: (init) => [typeof init === 'function' ? init() : init, () => {}],
+    useCallback: (fn) => fn,
+    useEffect: () => {},
+  };
+  const exported = loadedEntry.factory((id) => {
+    if (id === 'react') return fakeReact;
+    throw new Error(`Unexpected require: ${id}`);
+  });
+
+  assert.deepEqual(Array.from(exported.inject), ['slots']);
+  const injectedSlots = [];
+  const registeredSlots = [];
+  const fakeClientCtx = {
+    slots: {
+      inject(slotName, fn) {
+        injectedSlots.push(slotName);
+        fn();
+      },
+      register(meta, component) {
+        registeredSlots.push({ meta, component });
+        return () => {};
+      },
+    },
+  };
+  exported.apply(fakeClientCtx);
+
+  assert.deepEqual(injectedSlots, ['conversation.view', 'settings.section', 'plugins.bundle.config']);
+  assert.equal(registeredSlots.length, 3);
+  assert.equal(registeredSlots[0].meta.label(), '文件快照');
+  assert.equal(registeredSlots[1].meta.label(), '文件快照');
+  assert.equal(registeredSlots[2].meta.key, 'dsh-plugin-fssentry');
+
+  // 验证每个槽位组件均可正常渲染出含 /__fssentry/ iframe 的 React 树
+  const el = registeredSlots[0].component();
+  assert.equal(el.type, 'div');
+  const iframe = el.children.find((c) => c && c.type === 'iframe');
+  assert.ok(iframe);
+  assert.match(iframe.props.src, /^\/__fssentry\/\?embed=0/);
 });
 
 test('startStandaloneWebServer serves DSH-styled CSS (--dsw-alias-*) and handles restore POST cleanly', async () => {
@@ -466,7 +520,7 @@ test('Cordis v4 strict Proxy guard never throws "cannot get property ... without
 
   try {
     const services = {
-      web: {
+      webServer: {
         routes: [],
         register(route) {
           this.routes.push(route);
@@ -525,13 +579,13 @@ test('Cordis v4 strict Proxy guard never throws "cannot get property ... without
       autoRegisterPid: false,
       subscribeEvents: false,
       enableWebUi: true,
-      webBasePath: '/plugins/fssentry',
+      webBasePath: '/__fssentry',
       enableStandaloneUi: false,
     });
 
-    assert.equal(services.web.routes.length, 1);
+    assert.equal(services.webServer.routes.length, 1);
     assert.equal(services.tools.list.length, 7);
-    assert.equal(api.getUiUrl(), '/plugins/fssentry/');
+    assert.equal(api.getUiUrl(), '/__fssentry/');
 
     for (const fn of listeners.get('dispose') || []) {
       await fn();

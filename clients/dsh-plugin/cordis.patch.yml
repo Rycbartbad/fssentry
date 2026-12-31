@@ -1,5 +1,7 @@
 # DeepSeek Harness Cordis Patch — dsh-plugin-fssentry
-# 将 fssentry 插件注入 DSH 运行时上下文，自动上报 DSH 进程树、挂载可视化控制台并注册快照工具
+# 将 fssentry 插件注入 DSH 运行时上下文：
+# - 宿主侧挂载 /__fssentry 路由至 DSH webServer，并自动上报 DSH 进程树给 fssentryd
+# - 浏览器/桌面端通过 package.json 的 ./client + dsh.client 自动在对话页顶部 Tab、设置页与插件配置页显示「文件快照」入口
 
 - insert:
     - id: fssentry
@@ -16,9 +18,9 @@
         subscribeEvents: true
         autoReconnect: true
         reconnectDelayMs: 3000
-        # 启用可视化 Web 控制台：若 DSH 暴露 ctx.web 则挂载到 /plugins/fssentry，否则自动在 127.0.0.1:47291 启动
+        # 挂载到 DSH webServer 的 /__fssentry 路径（无 webServer 时回退至 127.0.0.1:47291）
         enableWebUi: true
-        webBasePath: /plugins/fssentry
+        webBasePath: /__fssentry
         enableStandaloneUi: true
         uiHost: 127.0.0.1
         uiPort: 47291

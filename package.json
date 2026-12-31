@@ -1,7 +1,7 @@
 {
   "name": "dsh-plugin-fssentry",
-  "version": "0.6.3",
-  "description": "DeepSeek Harness plugin with visual Web UI console bridging fssentryd ETW kernel file snapshot daemon over Windows Named Pipe",
+  "version": "0.7.0",
+  "description": "DeepSeek Harness plugin with native Desktop UI console bridging fssentryd ETW kernel file snapshot daemon over Windows Named Pipe",
   "type": "module",
   "main": "./clients/dsh-plugin/src/index.js",
   "types": "./clients/dsh-plugin/src/index.d.ts",
@@ -13,21 +13,25 @@
       "types": "./clients/dsh-plugin/src/index.d.ts",
       "import": "./clients/dsh-plugin/src/index.js"
     },
+    "./client": "./clients/dsh-plugin/web/dsh-client.js",
+    "./package.json": "./package.json",
     "./pipe-client": "./clients/dsh-plugin/src/pipe-client.js",
     "./framing": "./clients/dsh-plugin/src/framing.js",
     "./tools": "./clients/dsh-plugin/src/tools.js",
     "./web-server": "./clients/dsh-plugin/src/web-server.js",
-    "./dsh-slot": "./clients/dsh-plugin/web/dsh-slot.js",
     "./cordis.patch.yml": "./clients/dsh-plugin/cordis.patch.yml"
   },
   "dsh": {
     "bundle": {
       "patch": "./clients/dsh-plugin/cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web"
     }
   },
   "dsh.bundle": {
     "type": "tool",
-    "description": "Visual Web UI console + tools for Windows ETW file snapshot history, diff, restore & noise governance via fssentryd"
+    "description": "Native DSH Desktop UI console + tools for Windows ETW file snapshot history, diff, restore & noise governance via fssentryd"
   },
   "keywords": [
     "deepseek-harness",

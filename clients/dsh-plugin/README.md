@@ -29,20 +29,22 @@ Start-Service fssentryd
 
 ```powershell
 # DeepSeek Harness 桌面端（推荐）
-dsh plugin --profile desktop add "github:Rycbartbad/fssentry#v0.6.3"
+dsh plugin --profile desktop add "github:Rycbartbad/fssentry#v0.7.0"
 
 # 或 Web 端 profile
-dsh plugin --profile web add "github:Rycbartbad/fssentry#v0.6.3"
+dsh plugin --profile web add "github:Rycbartbad/fssentry#v0.7.0"
 
 # 或本地开发直连安装
 dsh plugin --profile desktop add "link:D:\Antigravity Workspace\fssentry\clients\dsh-plugin"
 ```
 
-### 3. 原版 DSH 桌面端风格可视化控制台
+### 3. 在 DSH 桌面端进入可视化界面（3 个原生入口）
 
-界面遵循 DeepSeek Harness 原版设计语言（优先继承宿主 `--dsw-alias-*` 令牌，内置原版浅色 / 柔和深灰 / 跟随系统三态切换、56px 可折叠左侧栏与品牌蓝 `#4d6bfe`）：
-- **右侧停靠栏原生集成**：实现 `@deepseek-ai/dsh-client-ui-sidebar-right` 两阶段注册（`ctx.sidebarRightTabs` + `sidebar.right.pane.tab`），并自动将宿主桌面端主题同步到嵌入面板（`?embed=1` 紧凑模式）；
-- **自动挂载路由 / 本地访问**：若宿主暴露 `ctx.web`，自动挂载至 **`/plugins/fssentry/`**；否则自动在 **`http://127.0.0.1:47291`** 启动控制台（也可通过 `npm run ui` 随时独立打开）。
+安装并重启 DSH 桌面端后，可通过以下任意入口打开原生 DeepSeek 风格的可视化控制台（支持浅色 / 柔和深灰 / 跟随系统与宿主 `--dsw-alias-*` 令牌实时同步）：
+1. **对话页顶部 Tab**：在任意对话窗口顶部直接点击 **「文件快照」**（`conversation.view`）；
+2. **设置页左侧栏**：打开 **设置 → 文件快照**（`settings.section`）；
+3. **插件详情页**：打开 **设置 → 插件 → `dsh-plugin-fssentry`**（`plugins.bundle.config`）；
+- 宿主路由同源挂载在 DSH 的 **`/__fssentry/`**（无 DSH `webServer` 时自动回退到 **`http://127.0.0.1:47291`**）。
 
 可视化控制台提供三大模块：
 1. **快照与对比**：左侧搜索已追踪文件 → 中间查看版本时间线与分支（支持切换/删除分支）→ 右侧行级高亮 Diff / 原文预览 / 一键恢复到任意历史版本；

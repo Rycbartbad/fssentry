@@ -118,6 +118,11 @@ export function createFssentryWebHandler(client, options = {}) {
     const url = new URL(req.url || '/', 'http://127.0.0.1');
     let pathname = url.pathname;
 
+    if (basePath && pathname === basePath && (method === 'GET' || method === 'HEAD')) {
+      res.writeHead(302, { Location: `${basePath}/${url.search}` });
+      res.end();
+      return;
+    }
     if (basePath && pathname.startsWith(basePath)) {
       pathname = pathname.slice(basePath.length) || '/';
     }
