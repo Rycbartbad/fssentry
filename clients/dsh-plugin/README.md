@@ -28,12 +28,24 @@ Start-Service fssentryd
 ### 2. 在 DeepSeek Harness 中安装本插件
 
 ```powershell
-# 直接从 GitHub 一键安装（免本地编译，Node.js >= 18 原生 ESM）
-dsh plugin --profile web add "github:Rycbartbad/fssentry#v0.5.0"
+# 直接从 GitHub 一键安装（免本地编译，内置可视化 Web 控制台）
+dsh plugin --profile web add "github:Rycbartbad/fssentry#v0.6.0"
 
 # 或本地开发直连安装
 dsh plugin --profile web add "link:D:\Antigravity Workspace\fssentry\clients\dsh-plugin"
 ```
+
+### 3. 打开可视化 Web 控制台
+
+安装并重启 DSH 后，控制台会自动就绪：
+- 若当前 DSH 版本暴露 `ctx.web`，将直接挂载至 DSH 服务下的 **`/plugins/fssentry/`**（并在侧边栏注册 `fssentry 快照` 面板）；
+- 否则自动在本地回环地址启动 **`http://127.0.0.1:47291`**（仅本机可访问，内置跨站 Origin 校验）；
+- 也可以随时在任意终端独立启动：`npm run ui`（或 `node clients/dsh-plugin/src/cli-ui.js`）。
+
+可视化控制台提供三大模块：
+1. **快照与对比**：左侧搜索已追踪文件 → 中间查看版本时间线与分支（支持切换/删除分支）→ 右侧行级高亮 Diff / 原文预览 / 一键恢复到任意历史版本；
+2. **噪声治理**：展示五维打分与逐项原因，支持一键采纳、采纳并清理旧快照、放行或撤销自动静音；
+3. **实时事件流**：通过 SSE 实时接收 `snapshot.created` / `branch.changed` / `noise.*` / `process.changed`，并支持弹窗动态增删监控 PID。
 
 或在 `~/.dsh/profiles/web/cordis.patch.yml` 中直接插入（也可参考本目录下的 [cordis.patch.yml](cordis.patch.yml)）：
 

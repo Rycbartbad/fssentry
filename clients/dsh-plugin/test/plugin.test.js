@@ -12,6 +12,7 @@ import {
   FssentryPipeClient,
   FssentryRpcError,
   MAX_RPC_FRAME_BYTES,
+  startStandaloneWebServer,
 } from '../src/index.js';
 
 function startMockFssentryPipeServer(pipeName, token) {
@@ -81,6 +82,42 @@ function startMockFssentryPipeServer(pipeName, token) {
           };
         } else if (req.method === 'process.list') {
           result = { monitored_pids: [...monitoredPids] };
+        } else if (req.method === 'tree.list') {
+          result = {
+            files: [{ path: 'D:\\Projects\\app\\main.cpp', version_count: 2 }],
+          };
+        } else if (req.method === 'version.list') {
+          result = {
+            path: req.params.path,
+            versions: [
+              { version: 0, timestamp: 134100000000000000, file_size: 18 },
+              { version: 1, timestamp: 134100001000000000, file_size: 26 },
+            ],
+            branches: ['fork_v0_20261231T120000'],
+          };
+        } else if (req.method === 'version.restore') {
+          result = {
+            restored: true,
+            version: req.params.version,
+            created_branch: 'fork_v0_20261231T190000',
+          };
+        } else if (req.method === 'noise.list') {
+          result = {
+            candidates: [
+              {
+                id: 'noise_1',
+                pattern: '%USERPROFILE%\\.cache\\*',
+                sample_path: 'C:\\Users\\Alice\\.cache\\tmp1.tmp',
+                process: 'dsh.exe',
+                score: 85,
+                positive_dims: 3,
+                hits: 5,
+                decision: 'auto_muted',
+                auto_muted: true,
+                reasons: [{ dimension: 'own', rule: 'strict_scratch_zone', delta: 35, detail: 'cache' }],
+              },
+            ],
+          };
         } else if (req.method === 'version.diff') {
           result = {
             path: req.params.path,
@@ -235,20 +272,52 @@ test('Cordis apply(ctx, config) auto-registers PID, registers tools, forwards ev
       enableRestoreTool: false,
       subscribeEvents: true,
       autoReconnect: false,
+      enableWebUi: true,
+      enableStandaloneUi: true,
+      uiPort: 0, // 自动分配空闲测试端口
     });
 
-    // 默认不暴露写盘的 fssentry_restore，仅注册 6 个只读工具
-    assert.equal(registeredTools.size, 6);
+    // 默认不暴露写盘的 fssentry_restore，注册 6 个只读工具 + fssentry_ui_info = 7 个
+    assert.equal(registeredTools.size, 7);
     assert.equal(registeredTools.has('fssentry_diff'), true);
+    assert.equal(registeredTools.has('fssentry_ui_info'), true);
     assert.equal(registeredTools.has('fssentry_restore'), false);
     assert.ok(provided.get('fssentry'));
 
-    // 触发 ready，等待自动注册自身 PID 完成
+    // 触发 ready，等待自动注册自身 PID 与独立 Web UI 就绪
     const connectedPromise = new Promise((resolve) => ctx.on('fssentry/connected', resolve));
+    const uiReadyPromise = new Promise((resolve) => ctx.on('fssentry/ui-ready', resolve));
     ctx.emit('ready');
-    const connPayload = await connectedPromise;
+    const [connPayload, uiReady] = await Promise.all([connectedPromise, uiReadyPromise]);
     assert.equal(connPayload.pid, process.pid);
     assert.equal(mock.monitoredPids.has(process.pid), true);
+    assert.match(uiReady.url, /^http:\/\/127\.0\.0\.1:\d+$/);
+
+    // 验证 fssentry_ui_info 工具返回可达 URL
+    const uiInfo = await registeredTools.get('fssentry_ui_info').execute();
+    assert.equal(uiInfo.ui_url, uiReady.url);
+
+    // 验证前端页面 + REST API + CSRF 拦截 + SSE 实时事件推送
+    const htmlRes = await fetch(`${uiReady.url}/`);
+    assert.equal(htmlRes.status, 200);
+    assert.match(await htmlRes.text(), /fssentry/);
+
+    const filesRes = await fetch(`${uiReady.url}/api/files`);
+    assert.equal(filesRes.status, 200);
+    const filesJson = await filesRes.json();
+    assert.equal(filesJson.files.length, 1);
+
+    const noiseRes = await fetch(`${uiReady.url}/api/noise`);
+    assert.equal(noiseRes.status, 200);
+    const noiseJson = await noiseRes.json();
+    assert.equal(noiseJson.candidates[0].id, 'noise_1');
+
+    const csrfRes = await fetch(`${uiReady.url}/api/restore`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' },
+      body: JSON.stringify({ path: 'D:\\Projects\\app\\main.cpp', version: 0 }),
+    });
+    assert.equal(csrfRes.status, 403);
 
     // 验证工具执行
     const diffRes = await registeredTools.get('fssentry_diff').execute({
@@ -258,23 +327,117 @@ test('Cordis apply(ctx, config) auto-registers PID, registers tools, forwards ev
     });
     assert.equal(diffRes.added, 1);
 
-    // 验证实时事件转发
+    // 验证实时事件转发（Cordis + SSE）
+    const sseAbort = new AbortController();
+    const sseRes = await fetch(`${uiReady.url}/api/events`, { signal: sseAbort.signal });
+    assert.equal(sseRes.status, 200);
+    const reader = sseRes.body.getReader();
+    const firstChunk = await reader.read();
+    assert.match(Buffer.from(firstChunk.value).toString('utf8'), /sse\.connected/);
+
     const snapEventPromise = new Promise((resolve) => ctx.on('fssentry/snapshot.created', resolve));
     mock.broadcast('snapshot.created', {
       path: 'D:\\Projects\\app\\main.cpp',
       version: 2,
       file_size: 128,
     });
-    const snapEv = await snapEventPromise;
+    const [snapEv, sseSnapChunk] = await Promise.all([snapEventPromise, reader.read()]);
     assert.equal(snapEv.version, 2);
+    assert.match(Buffer.from(sseSnapChunk.value).toString('utf8'), /snapshot\.created/);
+    sseAbort.abort();
 
-    // 触发 dispose，验证清理工具并调用 process.remove 解除 PID 注册
+    // 触发 dispose，验证关闭 Web UI、清理工具并调用 process.remove 解除 PID 注册
     for (const fn of listeners.get('dispose') || []) {
       await fn();
     }
     assert.equal(registeredTools.size, 0);
     assert.equal(mock.monitoredPids.has(process.pid), false);
   } finally {
+    await mock.close();
+  }
+});
+
+test('Cordis apply mounts directly onto host ctx.web.register & ctx.slots.register when available', async () => {
+  const pipeName = `\\\\.\\pipe\\dsh_fssentry_hostweb_test_${process.pid}_${Date.now()}`;
+  const token = 'host-web-tok';
+  const mock = await startMockFssentryPipeServer(pipeName, token);
+
+  try {
+    const webRoutes = [];
+    const slotEntries = [];
+    const listeners = new Map();
+    const ctx = {
+      on(ev, fn) {
+        if (!listeners.has(ev)) listeners.set(ev, []);
+        listeners.get(ev).push(fn);
+      },
+      emit(ev, payload) {
+        for (const fn of listeners.get(ev) || []) fn(payload);
+      },
+      web: {
+        register(route) {
+          webRoutes.push(route);
+          return () => {};
+        },
+      },
+      slots: {
+        register(slot, entry) {
+          slotEntries.push({ slot, entry });
+          return () => {};
+        },
+      },
+      logger: () => ({ info() {}, warn() {}, debug() {} }),
+    };
+
+    const api = apply(ctx, {
+      pipeName,
+      token,
+      autoRegisterPid: false,
+      subscribeEvents: false,
+      enableWebUi: true,
+      webBasePath: '/plugins/fssentry',
+      enableStandaloneUi: true,
+    });
+
+    assert.equal(webRoutes.length, 1);
+    assert.equal(webRoutes[0].kind, 'prefix');
+    assert.equal(webRoutes[0].path, '/plugins/fssentry');
+    assert.equal(slotEntries.length, 1);
+    assert.equal(slotEntries[0].slot, 'sidebar:panels');
+    assert.equal(api.getUiUrl(), '/plugins/fssentry/');
+
+    for (const fn of listeners.get('dispose') || []) {
+      await fn();
+    }
+  } finally {
+    await mock.close();
+  }
+});
+
+test('startStandaloneWebServer serves static JS/CSS and handles restore POST cleanly', async () => {
+  const pipeName = `\\\\.\\pipe\\dsh_fssentry_web_test_${process.pid}_${Date.now()}`;
+  const token = 'web-tok';
+  const mock = await startMockFssentryPipeServer(pipeName, token);
+  const client = new FssentryPipeClient({ pipeName, token });
+  const web = await startStandaloneWebServer(client, { host: '127.0.0.1', port: 0 });
+
+  try {
+    const cssRes = await fetch(`${web.url}/styles.css`);
+    assert.equal(cssRes.status, 200);
+    const jsRes = await fetch(`${web.url}/app.js`);
+    assert.equal(jsRes.status, 200);
+
+    const restoreRes = await fetch(`${web.url}/api/restore`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: web.url },
+      body: JSON.stringify({ path: 'D:\\Projects\\app\\main.cpp', version: 0 }),
+    });
+    assert.equal(restoreRes.status, 200);
+    const body = await restoreRes.json();
+    assert.equal(body.restored, true);
+    assert.equal(body.created_branch, 'fork_v0_20261231T190000');
+  } finally {
+    await web.close();
     await mock.close();
   }
 });

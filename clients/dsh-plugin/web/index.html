@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>fssentry — 文件快照与噪声治理控制台</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 顶部状态栏 -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">◈</span>
+        <div class="brand-text">
+          <h1>fssentry</h1>
+          <span class="brand-sub">ETW Snapshot &amp; Noise Console</span>
+        </div>
+      </div>
+
+      <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="snapshots" role="tab" aria-selected="true">
+          快照与对比 <span class="badge" id="badge-files">0</span>
+        </button>
+        <button class="tab" data-tab="noise" role="tab" aria-selected="false">
+          噪声治理 <span class="badge badge-warn" id="badge-noise">0</span>
+        </button>
+        <button class="tab" data-tab="events" role="tab" aria-selected="false">
+          实时事件流 <span class="badge badge-live" id="badge-events">0</span>
+        </button>
+      </nav>
+
+      <div class="status-controls">
+        <div class="status-pill offline" id="daemon-status-pill" title="守护进程连接状态">
+          <span class="dot"></span>
+          <span id="daemon-status-text">连接中…</span>
+        </div>
+        <button class="btn btn-ghost" id="btn-pids" title="管理受监控进程 PID">
+          PID: <strong id="pid-count">0</strong>
+        </button>
+        <button class="btn btn-ghost" id="btn-reload" title="热重载 fssentry.ini 配置">重载配置</button>
+        <button class="btn btn-primary" id="btn-refresh" title="刷新全部数据">刷新</button>
+      </div>
+    </header>
+
+    <!-- 仓库信息摘要条 -->
+    <div class="subbar">
+      <div class="subbar-item">
+        <span class="label">仓库路径:</span>
+        <code id="meta-repo">—</code>
+      </div>
+      <div class="subbar-item">
+        <span class="label">版本策略:</span>
+        <span id="meta-policy">—</span>
+      </div>
+      <div class="subbar-item subbar-right">
+        <span class="label">事件推送:</span>
+        <span id="sse-state" class="sse-state">连接中</span>
+      </div>
+    </div>
+
+    <!-- 主内容区 -->
+    <main class="main-area">
+      <!-- Tab 1: 快照与对比 -->
+      <section class="tab-panel active" id="panel-snapshots">
+        <div class="split-layout">
+          <!-- 左栏：已追踪文件树/列表 -->
+          <aside class="pane pane-files">
+            <div class="pane-header">
+              <h2>已追踪文件</h2>
+              <input type="search" id="file-search" class="input" placeholder="过滤路径或文件名…" autocomplete="off" />
+            </div>
+            <div class="file-list" id="file-list">
+              <div class="empty-state">加载中…</div>
+            </div>
+          </aside>
+
+          <!-- 中栏：版本时间线与分支 -->
+          <aside class="pane pane-versions">
+            <div class="pane-header">
+              <h2>版本与分支</h2>
+              <div class="selected-file-path" id="selected-file-path">请选择左侧文件</div>
+            </div>
+
+            <div class="branches-box" id="branches-box" hidden>
+              <div class="section-title">分支列表</div>
+              <div class="branch-list" id="branch-list"></div>
+            </div>
+
+            <div class="version-list" id="version-list">
+              <div class="empty-state">选择一个文件查看历史版本</div>
+            </div>
+          </aside>
+
+          <!-- 右栏：Diff / 内容检视器 -->
+          <section class="pane pane-viewer">
+            <div class="viewer-toolbar">
+              <div class="viewer-mode-group">
+                <button class="btn btn-sm active" id="btn-mode-diff">行级 Diff</button>
+                <button class="btn btn-sm" id="btn-mode-show">版本内容</button>
+              </div>
+
+              <div class="diff-selectors" id="diff-selectors">
+                <label>从 <select id="diff-from" class="select"></select></label>
+                <span class="arrow">→</span>
+                <label>到 <select id="diff-to" class="select"></select></label>
+              </div>
+
+              <div class="viewer-actions">
+                <span class="diff-stats" id="diff-stats"></span>
+                <button class="btn btn-sm btn-warn" id="btn-restore-ver" disabled>恢复到此版本</button>
+                <button class="btn btn-sm btn-danger" id="btn-delete-file" disabled>删除文件快照</button>
+              </div>
+            </div>
+
+            <div class="viewer-body" id="viewer-body">
+              <div class="empty-state">选择文件与版本即可查看可视化差异或历史快照内容</div>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- Tab 2: 自动噪声治理 -->
+      <section class="tab-panel" id="panel-noise">
+        <div class="noise-header">
+          <div>
+            <h2>自动噪声治理队列</h2>
+            <p class="muted">展示五维打分引擎识别出的高噪路径候选与已自动静音规则，支持一键采纳、放行或撤销。</p>
+          </div>
+          <div class="noise-filters">
+            <select id="noise-filter" class="select">
+              <option value="all">全部状态</option>
+              <option value="suggest">待审批建议 (suggest)</option>
+              <option value="auto_muted">已自动静音 (auto_muted)</option>
+              <option value="normal">正常保护 (normal)</option>
+            </select>
+            <button class="btn btn-ghost" id="btn-noise-refresh">刷新列表</button>
+          </div>
+        </div>
+        <div class="noise-list" id="noise-list">
+          <div class="empty-state">暂无噪声候选记录</div>
+        </div>
+      </section>
+
+      <!-- Tab 3: 实时事件流 -->
+      <section class="tab-panel" id="panel-events">
+        <div class="events-header">
+          <div class="events-filters">
+            <label class="checkbox"><input type="checkbox" id="ev-show-io" /> 显示高频 io.event</label>
+            <label class="checkbox"><input type="checkbox" id="ev-pause" /> 暂停滚动</label>
+          </div>
+          <button class="btn btn-ghost" id="btn-events-clear">清空列表</button>
+        </div>
+        <div class="events-list" id="events-list">
+          <div class="empty-state">等待 fssentryd 实时事件推送…</div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- PID 管理弹窗 -->
+  <div class="modal-backdrop" id="modal-pids" hidden>
+    <div class="modal">
+      <div class="modal-header">
+        <h3>受监控进程 PID 管理</h3>
+        <button class="btn-icon" id="modal-pids-close" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="pid-add-row">
+          <input type="number" id="input-pid" class="input" placeholder="输入进程 PID（如 12345）" min="1" />
+          <input type="text" id="input-pid-label" class="input" placeholder="标签（如 dsh）" value="dsh" />
+          <button class="btn btn-primary" id="btn-pid-add">添加（含子进程树）</button>
+        </div>
+        <div class="pid-list" id="modal-pid-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast 通知容器 -->
+  <div class="toast-container" id="toast-container"></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

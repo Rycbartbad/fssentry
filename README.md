@@ -51,8 +51,8 @@ Start-Service fssentryd
 # Query via unprivileged thin CLI (standard user)
 .\build\Release\fssentry-cli.exe status
 
-# Connect DeepSeek Harness plugin directly from GitHub (no local build required)
-dsh plugin --profile web add "github:Rycbartbad/fssentry#v0.5.0"
+# Connect DeepSeek Harness plugin directly from GitHub (includes visual Web UI at /plugins/fssentry or http://127.0.0.1:47291)
+dsh plugin --profile web add "github:Rycbartbad/fssentry#v0.6.0"
 ```
 
 ## Project Layout
@@ -67,10 +67,11 @@ fssentry/
   clients/
     cli/
       main.cpp              # Unprivileged thin CLI (fssentry-cli)
-    dsh-plugin/             # DeepSeek Harness (Cordis) plugin (zero native deps)
+    dsh-plugin/             # DeepSeek Harness (Cordis) plugin + visual Web UI (zero native deps)
       package.json
       cordis.patch.yml
-      src/                  # Named Pipe client, framing, DSH tools & Cordis entry
+      src/                  # Named Pipe client, framing, HTTP/SSE bridge, DSH tools & Cordis entry
+      web/                  # Zero-dependency visual Web dashboard (diff, branches, noise, live SSE)
       test/                 # Node.js integration tests
   src/
     app/

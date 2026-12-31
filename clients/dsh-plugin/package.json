@@ -1,10 +1,13 @@
 {
   "name": "dsh-plugin-fssentry",
-  "version": "0.5.0",
-  "description": "DeepSeek Harness plugin bridging fssentryd ETW kernel file snapshot daemon over Windows Named Pipe",
+  "version": "0.6.0",
+  "description": "DeepSeek Harness plugin with visual Web UI console bridging fssentryd ETW kernel file snapshot daemon over Windows Named Pipe",
   "type": "module",
   "main": "./src/index.js",
   "types": "./src/index.d.ts",
+  "bin": {
+    "fssentry-ui": "./src/cli-ui.js"
+  },
   "exports": {
     ".": {
       "types": "./src/index.d.ts",
@@ -13,6 +16,8 @@
     "./pipe-client": "./src/pipe-client.js",
     "./framing": "./src/framing.js",
     "./tools": "./src/tools.js",
+    "./web-server": "./src/web-server.js",
+    "./dsh-slot": "./web/dsh-slot.js",
     "./cordis.patch.yml": "./cordis.patch.yml"
   },
   "dsh": {
@@ -22,7 +27,7 @@
   },
   "dsh.bundle": {
     "type": "tool",
-    "description": "Real-time Windows ETW file snapshot history, diff, restore & noise governance via fssentryd"
+    "description": "Visual Web UI console + tools for Windows ETW file snapshot history, diff, restore & noise governance via fssentryd"
   },
   "keywords": [
     "deepseek-harness",
@@ -37,6 +42,7 @@
     "node": ">=18.0.0"
   },
   "scripts": {
+    "ui": "node src/cli-ui.js",
     "test": "node --test test/*.test.js"
   },
   "license": "MIT"

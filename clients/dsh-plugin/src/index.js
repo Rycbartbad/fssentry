@@ -1,12 +1,20 @@
 /**
  * @file index.js
- * @description DeepSeek Harness (Cordis) 插件入口 — 自动上报 DSH PID 进程树、注册快照工具与实时事件转发
+ * @description DeepSeek Harness (Cordis) 插件入口 — 自动上报 DSH PID 进程树、注册工具、事件转发与可视化 Web UI
  */
 
 import { FssentryPipeClient, FssentryRpcError, resolveRuntimeFilePath } from './pipe-client.js';
 import { createFssentryTools } from './tools.js';
+import { createFssentryWebHandler, startStandaloneWebServer } from './web-server.js';
 
-export { FssentryPipeClient, FssentryRpcError, resolveRuntimeFilePath, createFssentryTools };
+export {
+  FssentryPipeClient,
+  FssentryRpcError,
+  resolveRuntimeFilePath,
+  createFssentryTools,
+  createFssentryWebHandler,
+  startStandaloneWebServer,
+};
 export { encodeFrame, FrameDecoder, MAX_RPC_FRAME_BYTES } from './framing.js';
 
 export const name = 'dsh-plugin-fssentry';
@@ -20,6 +28,11 @@ export const defaultConfig = {
   subscribeEvents: true,
   autoReconnect: true,
   reconnectDelayMs: 3000,
+  enableWebUi: true,
+  webBasePath: '/plugins/fssentry',
+  enableStandaloneUi: true,
+  uiHost: '127.0.0.1',
+  uiPort: 47291,
   runtimeFile: '',
   pipeName: '',
   token: '',
@@ -52,6 +65,13 @@ export function apply(ctx, rawConfig = {}) {
   let registered = false;
   /** @type {{ close: () => void } | null} */
   let subscription = null;
+  /** @type {Awaited<ReturnType<typeof startStandaloneWebServer>> | null} */
+  let standaloneWeb = null;
+  /** @type {((ev: any) => void) | null} */
+  let sseBroadcaster = null;
+  /** @type {(() => void) | null} */
+  let closeMountedSse = null;
+  let activeUiUrl = '';
   /** @type {Array<() => void>} */
   const disposers = [];
 
@@ -63,16 +83,65 @@ export function apply(ctx, rawConfig = {}) {
       logger.info(
         `已向 fssentryd 注册当前 DSH 进程 PID=${selfPid} (include_children=${config.includeChildren}, monitored=${res?.monitored_count ?? '?'})`,
       );
-      ctx?.emit?.('fssentry/connected', { pid: selfPid, ...res });
+      ctx?.emit?.('fssentry/connected', { pid: selfPid, uiUrl: activeUiUrl, ...res });
     } catch (err) {
       logger.warn(`连接 fssentryd 注册 PID 失败（将在重连时重试）: ${err.message}`);
     }
   };
 
-  // 1. 注册 DSH Agent 工具
+  // 1. 挂载可视化 Web UI（优先挂载至 DSH 内置 web 路由；否则/同时按配置启动 127.0.0.1 独立控制台）
+  let mountedOnHostWeb = false;
+  if (config.enableWebUi) {
+    const webBase = config.webBasePath || '/plugins/fssentry';
+    const hostWeb = ctx?.web?.register ? ctx.web : ctx?.dshLoader?.web?.register ? ctx.dshLoader.web : null;
+    if (hostWeb) {
+      const mounted = createFssentryWebHandler(client, { basePath: webBase });
+      sseBroadcaster = mounted.broadcastSse;
+      closeMountedSse = mounted.closeAllSse;
+      const maybeDispose = hostWeb.register({
+        kind: 'prefix',
+        path: webBase,
+        handler: mounted.handler,
+      });
+      if (typeof maybeDispose === 'function') {
+        disposers.push(maybeDispose);
+      }
+      mountedOnHostWeb = true;
+      activeUiUrl = `${webBase.replace(/\/+$/, '')}/`;
+      logger.info(`已挂载 fssentry 可视化控制台路由: ${activeUiUrl}`);
+    }
+
+    if (ctx?.slots?.register) {
+      const slotUrl = activeUiUrl || `http://${config.uiHost}:${config.uiPort}/`;
+      const maybeSlotDispose = ctx.slots.register('sidebar:panels', {
+        id: 'fssentry-panel',
+        title: 'fssentry 快照',
+        icon: 'history',
+        weight: 50,
+        url: slotUrl,
+      });
+      if (typeof maybeSlotDispose === 'function') {
+        disposers.push(maybeSlotDispose);
+      }
+    }
+  }
+
+  // 2. 注册 DSH Agent 工具（附加 UI 地址查询工具）
   const tools = createFssentryTools(client, {
     enableRestoreTool: config.enableRestoreTool,
   });
+  tools.push({
+    name: 'fssentry_ui_info',
+    description: 'Return the local Web UI dashboard URL for browsing fssentry snapshots, visual diffs, branches, and noise rules.',
+    parameters: { type: 'object', properties: {} },
+    async execute() {
+      return {
+        ui_url: activeUiUrl || null,
+        mounted_on_dsh_web: mountedOnHostWeb,
+      };
+    },
+  });
+
   if (ctx?.tools?.register) {
     for (const tool of tools) {
       const maybeDispose = ctx.tools.register(tool);
@@ -82,11 +151,12 @@ export function apply(ctx, rawConfig = {}) {
     }
   }
 
-  // 2. 暴露客户端服务供其他 DSH 插件或 Web UI 面板直接消费
+  // 3. 暴露客户端服务供其他 DSH 插件或 Web UI 面板直接消费
   const serviceApi = {
     client,
     tools,
     registerSelfProcess,
+    getUiUrl: () => activeUiUrl,
   };
   if (typeof ctx?.provide === 'function' && typeof ctx?.set === 'function') {
     try {
@@ -97,11 +167,27 @@ export function apply(ctx, rawConfig = {}) {
     }
   }
 
-  // 3. 启动事件订阅与自动 PID 上报
-  const start = () => {
+  // 4. 启动独立 Web UI（若未挂载到宿主或显式开启）+ 事件订阅与自动 PID 上报
+  const start = async () => {
+    if (config.enableWebUi && config.enableStandaloneUi && !mountedOnHostWeb) {
+      try {
+        standaloneWeb = await startStandaloneWebServer(client, {
+          host: config.uiHost,
+          port: config.uiPort,
+        });
+        sseBroadcaster = standaloneWeb.broadcastSse;
+        activeUiUrl = standaloneWeb.url;
+        logger.info(`fssentry 可视化控制台已就绪: ${activeUiUrl}`);
+        ctx?.emit?.('fssentry/ui-ready', { url: activeUiUrl, port: standaloneWeb.port });
+      } catch (err) {
+        logger.warn(`启动本地可视化控制台失败（端口 ${config.uiPort} 可能被占用）: ${err.message}`);
+      }
+    }
+
     if (config.subscribeEvents) {
       subscription = client.subscribeEvents(
         (event) => {
+          if (sseBroadcaster) sseBroadcaster(event);
           ctx?.emit?.('fssentry/event', event);
           if (event?.type) {
             ctx?.emit?.(`fssentry/${event.type}`, event);
@@ -111,7 +197,6 @@ export function apply(ctx, rawConfig = {}) {
           autoReconnect: config.autoReconnect,
           reconnectDelayMs: config.reconnectDelayMs,
           onConnected: () => {
-            // 每次管道重连（含 fssentryd 服务重启）都自动重新注册自身 PID
             void registerSelfProcess();
           },
           onError: (err) => {
@@ -125,11 +210,21 @@ export function apply(ctx, rawConfig = {}) {
   };
 
   if (typeof ctx?.on === 'function') {
-    ctx.on('ready', start);
+    ctx.on('ready', () => {
+      void start();
+    });
     ctx.on('dispose', async () => {
       if (subscription) {
         subscription.close();
         subscription = null;
+      }
+      if (closeMountedSse) {
+        closeMountedSse();
+        closeMountedSse = null;
+      }
+      if (standaloneWeb) {
+        await standaloneWeb.close();
+        standaloneWeb = null;
       }
       for (const dispose of disposers) {
         try {
@@ -149,7 +244,7 @@ export function apply(ctx, rawConfig = {}) {
       }
     });
   } else {
-    start();
+    void start();
   }
 
   return serviceApi;

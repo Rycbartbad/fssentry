@@ -117,6 +117,11 @@ export interface DshFssentryConfig {
   subscribeEvents?: boolean;
   autoReconnect?: boolean;
   reconnectDelayMs?: number;
+  enableWebUi?: boolean;
+  webBasePath?: string;
+  enableStandaloneUi?: boolean;
+  uiHost?: string;
+  uiPort?: number;
   runtimeFile?: string;
   pipeName?: string;
   token?: string;
@@ -125,6 +130,23 @@ export interface DshFssentryConfig {
 
 export const name: string;
 export const defaultConfig: Required<DshFssentryConfig>;
+export function createFssentryWebHandler(
+  client: FssentryPipeClient,
+  options?: { basePath?: string },
+): {
+  handler: (req: unknown, res: unknown) => Promise<void>;
+  broadcastSse: (event: Record<string, unknown>) => void;
+  closeAllSse: () => void;
+};
+export function startStandaloneWebServer(
+  client: FssentryPipeClient,
+  options?: { host?: string; port?: number },
+): Promise<{
+  url: string;
+  port: number;
+  broadcastSse: (event: Record<string, unknown>) => void;
+  close: () => Promise<void>;
+}>;
 export function createFssentryTools(
   client: FssentryPipeClient,
   options?: { enableRestoreTool?: boolean },
@@ -141,4 +163,5 @@ export function apply(
   client: FssentryPipeClient;
   tools: ReturnType<typeof createFssentryTools>;
   registerSelfProcess: () => Promise<void>;
+  getUiUrl: () => string;
 } | undefined;
