@@ -1,0 +1,20 @@
+# DeepSeek Harness Cordis Patch — dsh-plugin-fssentry
+# 将 fssentry 插件注入 DSH 运行时上下文，自动上报 DSH 进程树并注册快照查询/差异/回滚工具
+
+- insert:
+    - id: fssentry
+      name: dsh-plugin-fssentry
+      config:
+        enabled: true
+        # 启动时自动调用 process.add 上报当前 DSH PID（含所有子进程树如 bash/pwsh/python/git）
+        autoRegisterPid: true
+        processLabel: dsh
+        includeChildren: true
+        # 出于防越权安全考虑，默认不向 LLM 暴露直接写盘的 fssentry_restore 工具（建议通过 UI 或手工开启）
+        enableRestoreTool: false
+        # 订阅 fssentryd 实时事件（snapshot.created / branch.changed / noise.suggested / process.changed）
+        subscribeEvents: true
+        autoReconnect: true
+        reconnectDelayMs: 3000
+        # 留空则自动读取 %ProgramData%\fssentry\runtime.json
+        runtimeFile: ""

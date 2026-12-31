@@ -1,25 +1,29 @@
-﻿/// @file version_tracker.cpp
-/// @brief 内存态文件版本追踪器 —— hash 对比 + 版本计数
+/// @file version_tracker.cpp
+/// @brief 内存态文件版本追踪器 —— 线程安全 + 路径规范化 + hash 对比
 
-#include "version_tracker.h"
+#include "storage/version_tracker.h"
+#include "common/path_utils.h"
 
 namespace fssentry {
 
-/// @brief 获取或创建路径对应的追踪状态
-/// @param path 规范化后的文件路径
-/// @return 版本状态引用
-VersionState& VersionTracker::GetOrCreate(const std::wstring& path)
+std::wstring VersionTracker::NormalizeKey(const std::wstring& path)
 {
-    auto it = files_.find(path);
+    return NormalizePathKey(path);
+}
+
+VersionState& VersionTracker::GetOrCreateLocked(const std::wstring& normalizedKey)
+{
+    auto it = files_.find(normalizedKey);
     if (it != files_.end()) return it->second;
-    auto newIt = files_.emplace(path, VersionState{}).first;
+    auto newIt = files_.emplace(normalizedKey, VersionState{}).first;
     return newIt->second;
 }
 
 bool VersionTracker::ShouldSnapshot(const std::wstring& path,
                                     const std::string& newHash)
 {
-    auto& st = GetOrCreate(path);
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto& st = GetOrCreateLocked(NormalizeKey(path));
     if (st.versionCount == 0) return true;
     if (st.lastHash != newHash) return true;
     return false;
@@ -28,32 +32,37 @@ bool VersionTracker::ShouldSnapshot(const std::wstring& path,
 void VersionTracker::RecordSnapshot(const std::wstring& path,
                                     const std::string& hash)
 {
-    auto& st = GetOrCreate(path);
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto& st = GetOrCreateLocked(NormalizeKey(path));
     st.lastHash = hash;
     ++st.versionCount;
 }
 
 int VersionTracker::GetVersionCount(const std::wstring& path) const
 {
-    auto it = files_.find(path);
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto it = files_.find(NormalizeKey(path));
     return it != files_.end() ? it->second.versionCount : 0;
 }
 
 bool VersionTracker::HasBaseFile(const std::wstring& path) const
 {
-    auto it = files_.find(path);
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto it = files_.find(NormalizeKey(path));
     return it != files_.end() && it->second.versionCount > 0;
 }
 
 void VersionTracker::ResetAfterRebase(const std::wstring& path, int newCount)
 {
-    auto it = files_.find(path);
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto it = files_.find(NormalizeKey(path));
     if (it != files_.end()) it->second.versionCount = newCount;
 }
 
 void VersionTracker::SetState(const std::wstring& path, int vc, const std::string& hash)
 {
-    auto& st = GetOrCreate(path);
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto& st = GetOrCreateLocked(NormalizeKey(path));
     st.versionCount = vc;
     st.lastHash     = hash;
 }

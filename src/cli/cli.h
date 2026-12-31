@@ -10,6 +10,9 @@
 #include <vector>
 #include <windows.h>
 
+#include "common/encoding.h"
+#include "common/path_utils.h"
+
 namespace fssentry {
 
 struct EventInfo;
@@ -78,18 +81,6 @@ public:
     const std::map<std::wstring, Command*>& All() const { return cmds_; }
 };
 
-/// @brief 绝对路径 → 虚拟路径
-std::wstring ToVirt(const std::wstring& path);
-
-/// @brief 虚拟路径 → 绝对路径
-std::wstring FromVirt(const std::wstring& path);
-
-/// @brief 宽字符串 → UTF-8 窄字符串
-std::string narrow(const std::wstring& ws);
-
-/// @brief 操作码 → 缩写名
-const char* OpName(uint8_t op);
-
 /// @brief 格式化事件为表格行
 std::string FormatEvent(const EventInfo& e);
 
@@ -98,9 +89,6 @@ void PrintPrompt(const std::wstring& virtDir);
 
 /// @brief 排空共享事件队列并输出
 void DrainEvents(CliContext& ctx);
-
-/// @brief 解析命令行为 tokens
-std::vector<std::wstring> ParseCommandLine(const std::wstring& cmd);
 
 /// @brief 注册内置命令到注册表
 void RegisterBuiltinCommands(CommandRegistry& reg);

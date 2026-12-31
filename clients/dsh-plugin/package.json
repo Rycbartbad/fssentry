@@ -1,0 +1,43 @@
+{
+  "name": "dsh-plugin-fssentry",
+  "version": "0.5.0",
+  "description": "DeepSeek Harness plugin bridging fssentryd ETW kernel file snapshot daemon over Windows Named Pipe",
+  "type": "module",
+  "main": "./src/index.js",
+  "types": "./src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "import": "./src/index.js"
+    },
+    "./pipe-client": "./src/pipe-client.js",
+    "./framing": "./src/framing.js",
+    "./tools": "./src/tools.js",
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "dsh.bundle": {
+    "type": "tool",
+    "description": "Real-time Windows ETW file snapshot history, diff, restore & noise governance via fssentryd"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "cordis",
+    "fssentry",
+    "etw",
+    "snapshot"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "license": "MIT"
+}

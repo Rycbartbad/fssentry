@@ -1,7 +1,8 @@
-﻿/// @file version_tracker.h
-/// @brief 内存态文件版本追踪器（hash 对比 + 版本计数）
+/// @file version_tracker.h
+/// @brief 内存态文件版本追踪器（线程安全 + 路径规范化 + hash 对比）
 #pragma once
 
+#include <mutex>
 #include <string>
 #include <unordered_map>
 
@@ -35,8 +36,12 @@ public:
     /// @param hash      最新快照的 hash
     void SetState(const std::wstring& path, int vc, const std::string& hash);
 
+    /// @brief 规范化路径键（统一反斜杠与小写，适配 Windows 大小写不敏感）
+    static std::wstring NormalizeKey(const std::wstring& path);
+
 private:
-    VersionState& GetOrCreate(const std::wstring& path);
+    VersionState& GetOrCreateLocked(const std::wstring& normalizedKey);
+    mutable std::mutex mutex_;
     std::unordered_map<std::wstring, VersionState> files_;
 };
 

@@ -1,4 +1,4 @@
-﻿/// @file snapshot_store.h
+/// @file snapshot_store.h
 /// @brief 增量链快照存储 + 分支管理（零 meta 文件，全从目录结构推导）
 ///
 /// 存储布局:
@@ -9,6 +9,7 @@
 #pragma once
 
 #include <cstdint>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -112,20 +113,39 @@ public:
     bool DeleteBranch(const std::wstring& fullPath,
                       const std::string& branchName);
 
+    /// @brief 获取指定文件的快照存储目录路径
+    std::wstring GetSnapshotDir(const std::wstring& fullPath) const;
+
+    /// @brief 列出指定快照目录下的直接子分支名称
+    std::vector<std::wstring> ListBranchesFromDir(const std::wstring& snapDir) const;
+
+    /// @brief 检查指定分支是否存在
+    bool BranchExists(const std::wstring& fullPath,
+                      const std::string& branchName) const;
+
+    /// @brief 删除单个文件的全部快照与分支目录
+    bool DeleteTrackedFile(const std::wstring& fullPath);
+
     const std::wstring& RepoPath() const { return repoPath_; }
     const std::wstring& SnapshotsPath() const { return snapDir_; }
 
 private:
+    mutable std::recursive_mutex storeMutex_;
     std::wstring repoPath_;
     std::wstring snapDir_;
 
-    static std::wstring PathToRel(const std::wstring& fullPath);
+    bool ReconstructVersionToMemoryLocked(const std::wstring& fullPath,
+                                          int version,
+                                          std::vector<uint8_t>& outData) const;
+    bool ReconstructBranchVersionToMemoryLocked(const std::wstring& fullPath,
+                                                const std::string& branchPath,
+                                                int version,
+                                                std::vector<uint8_t>& outData) const;
     std::wstring RelToSnapDir(const std::wstring& relPath) const;
     std::wstring VersionPath(const std::wstring& fullPath, int version) const;
     /// @brief 获取分支存储目录路径
     std::wstring BranchDir(const std::wstring& fullPath,
                             const std::string& branchName) const;
-    int CountVersions(const std::wstring& snapDir) const;
 };
 
 } // namespace fssentry

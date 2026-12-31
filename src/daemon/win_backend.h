@@ -1,0 +1,77 @@
+/// @file win_backend.h
+/// @brief Windows 守护进程后端实现，将 SnapshotStore / VersionTracker / ProcessTracker / NoiseDetector 接入 SentryService
+#pragma once
+
+#include "app/config.h"
+#include "app/noise_detector.h"
+#include "capture/process_tracker.h"
+#include "daemon/sentry_service.h"
+#include "storage/snapshot_store.h"
+#include "storage/version_tracker.h"
+
+#include <mutex>
+#include <string>
+
+namespace fssentry {
+
+class WinSentryBackend : public ISentryBackend {
+public:
+    WinSentryBackend(SnapshotStore& store,
+                     VersionTracker& verTracker,
+                     ProcessTracker& procTracker,
+                     NoiseDetector& noiseDetector,
+                     AppConfig& config,
+                     std::wstring configPath);
+
+    ServiceStatus GetStatus() override;
+    bool ReloadConfig(const std::string& configPath, size_t& outProcessCount) override;
+    std::vector<TrackedFileSummary> ListFiles(const std::string& prefix) override;
+    std::vector<VersionEntry> ListVersions(const std::string& path,
+                                           const std::string& branch) override;
+    std::vector<std::string> ListBranches(const std::string& path) override;
+    bool ReadVersionContent(const std::string& path,
+                            int version,
+                            const std::string& branch,
+                            std::vector<uint8_t>& outData) override;
+    bool ReadWorkingFile(const std::string& path,
+                         std::vector<uint8_t>& outData) override;
+    RestoreResult RestoreVersion(const std::string& path, int version) override;
+    bool SwitchBranch(const std::string& path,
+                      const std::string& branch,
+                      int& outLatestVersion,
+                      std::string& outErr) override;
+    bool DeleteBranch(const std::string& path, const std::string& branch) override;
+    bool DeleteTrackedFile(const std::string& path) override;
+
+    std::vector<NoiseCandidate> ListNoiseCandidates() override;
+    bool AcceptNoiseCandidate(const std::string& id,
+                              bool purgeSnapshots,
+                              std::string& outPattern) override;
+    bool DismissNoiseCandidate(const std::string& id,
+                               std::string& outAllowPattern) override;
+    bool RevertAutoBlacklist(const std::string& pattern) override;
+
+    bool RegisterProcess(uint32_t pid,
+                         const std::string& label,
+                         bool includeChildren,
+                         size_t& outMonitoredCount) override;
+    bool UnregisterProcess(uint32_t pid,
+                           size_t& outMonitoredCount) override;
+    std::vector<uint32_t> ListMonitoredPids() override;
+
+    /// @brief 供守护进程在自动静音触发时热更新黑名单并持久化到配置
+    void ApplyAutoMutedPattern(const std::wstring& pattern);
+
+private:
+    void SyncBlacklistAndPersistLocked();
+
+    SnapshotStore& store_;
+    VersionTracker& verTracker_;
+    ProcessTracker& procTracker_;
+    NoiseDetector& noiseDetector_;
+    AppConfig& config_;
+    std::wstring defaultConfigPath_;
+    std::mutex cfgMutex_;
+};
+
+} // namespace fssentry

@@ -1,10 +1,10 @@
 /// @file cli.cpp
 /// @brief CLI 命令多态实现 — Command 模式的具体命令类
-#include "cli.h"
-#include "etw_capture.h"
-#include "snapshot_store.h"
-#include "version_tracker.h"
-#include "hash.h"
+#include "cli/cli.h"
+#include "capture/etw_capture.h"
+#include "storage/snapshot_store.h"
+#include "storage/version_tracker.h"
+#include "storage/hash.h"
 
 #include <algorithm>
 #include <conio.h>
@@ -32,45 +32,27 @@ std::wstring ResolvePath(const std::wstring& part,
     return virtDir + L"\\" + part;
 }
 
+/// @brief 安全解析版本号（支持 vN 或 N，防止 std::stoi 抛异常导致崩溃）
+bool TryParseVersion(const std::wstring& raw, int& outVer)
+{
+    std::wstring s = raw;
+    if (!s.empty() && (s[0] == L'v' || s[0] == L'V'))
+        s.erase(0, 1);
+    if (s.empty()) return false;
+    try {
+        size_t pos = 0;
+        int v = std::stoi(s, &pos);
+        if (pos != s.size() || v < 0) return false;
+        outVer = v;
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
 } // anonymous namespace
 
-std::wstring ToVirt(const std::wstring& path) {
-    std::wstring v; v.reserve(path.size());
-    for (size_t i = 0; i < path.size(); ++i) {
-        if (i == 1 && path[i] == L':') continue;
-        v.push_back(path[i]);
-    }
-    return v;
-}
-
-std::wstring FromVirt(const std::wstring& path) {
-    if (path.empty()) return path;
-    if (path.size() >= 2 && path[1] == L':') return path;
-    std::wstring a; a.push_back(path[0]); a.push_back(L':');
-    a.append(path.begin() + 1, path.end());
-    return a;
-}
-
-std::string narrow(const std::wstring& ws) {
-    if (ws.empty()) return {};
-    int len = WideCharToMultiByte(CP_UTF8, 0, ws.c_str(), -1, nullptr, 0, nullptr, nullptr);
-    std::string s(len, '\0');
-    WideCharToMultiByte(CP_UTF8, 0, ws.c_str(), -1, &s[0], len, nullptr, nullptr);
-    while (!s.empty() && s.back() == '\0') s.pop_back();
-    return s;
-}
-
-const char* OpName(uint8_t op) {
-    switch (op) {
-        case 0:  return "Nm";   case 32: return "FC";   case 35: return "FD";
-        case 64: return "Crt";  case 65: return "Cln";  case 66: return "Cls";
-        case 67: return "Rd";   case 68: return "Wr";   case 69: return "Set";
-        case 70: return "Del";  case 71: return "Ren";  case 72: return "DE";
-        case 73: return "Fl";   case 74: return "QI";   case 75: return "FSC";
-        case 76: return "Op";   case 77: return "DN";
-        default: return "?";
-    }
-}
+// ToVirt / FromVirt / narrow 已统一迁至 common/path_utils 与 common/encoding
 
 std::string FormatEvent(const EventInfo& e) {
     const char* opName = e.opName.empty() ? OpName(e.opcode) : e.opName.c_str();
@@ -80,8 +62,10 @@ std::string FormatEvent(const EventInfo& e) {
     FILETIME ft;
     ft.dwLowDateTime  = static_cast<DWORD>(e.timestamp & 0xFFFFFFFF);
     ft.dwHighDateTime = static_cast<DWORD>(e.timestamp >> 32);
+    FILETIME local;
+    FileTimeToLocalFileTime(&ft, &local);
     SYSTEMTIME st;
-    FileTimeToSystemTime(&ft, &st);
+    FileTimeToSystemTime(&local, &st);
 
     char buf[1024];
     snprintf(buf, sizeof(buf), "%02d:%02d:%02d  %-26s  %-16s  %5u  %s",
@@ -109,26 +93,7 @@ void DrainEvents(CliContext& ctx) {
     ReleaseSRWLockExclusive(&ctx.queueLock);
 }
 
-std::vector<std::wstring> ParseCommandLine(const std::wstring& cmd) {
-    const wchar_t* ws = L" \t";
-    std::vector<std::wstring> parts;
-    size_t s = 0;
-    while (s < cmd.size()) {
-        size_t sp = cmd.find(L' ', s);
-        std::wstring part = cmd.substr(s, sp - s);
-        size_t pf = part.find_first_not_of(ws);
-        if (pf != std::wstring::npos) {
-            part = part.substr(pf);
-            size_t pl = part.find_last_not_of(ws);
-            if (pl != std::wstring::npos)
-                part.resize(pl + 1);
-            parts.push_back(part);
-        }
-        if (sp == std::wstring::npos) break;
-        s = sp + 1;
-    }
-    return parts;
-}
+// ParseCommandLine 已统一迁至 common/path_utils
 
 void CommandRegistry::Register(Command* cmd) {
     if (cmd) cmds_[cmd->Name()] = cmd;
@@ -262,12 +227,7 @@ public:
                         disp = tp; break;
                     }
                 }
-                std::wstring rel;
-                for (size_t i = 0; i < disp.size(); ++i) {
-                    if (i == 1 && disp[i] == L':') continue;
-                    rel.push_back(disp[i]);
-                }
-                std::wstring snapDir = ctx.store.SnapshotsPath() + L"\\" + rel;
+                std::wstring snapDir = ctx.store.GetSnapshotDir(disp);
                 std::cout << narrow(disp) << std::endl;
                 PrintSnapTree(snapDir, "", ctx);
             }
@@ -284,23 +244,7 @@ private:
     {
         auto vers = ctx.store.GetVersionsFromDir(snapDir);
         std::wstring brDir = snapDir + L"\\.branches";
-        DWORD brAttr = GetFileAttributesW(brDir.c_str());
-        bool hasBranches = (brAttr != INVALID_FILE_ATTRIBUTES &&
-                            (brAttr & FILE_ATTRIBUTE_DIRECTORY));
-        std::vector<std::wstring> brNames;
-        if (hasBranches) {
-            WIN32_FIND_DATAW ffd;
-            HANDLE hF = FindFirstFileW((brDir + L"\\*").c_str(), &ffd);
-            if (hF != INVALID_HANDLE_VALUE) {
-                do {
-                    if (wcscmp(ffd.cFileName, L".") == 0 ||
-                        wcscmp(ffd.cFileName, L"..") == 0) continue;
-                    if (ffd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
-                        brNames.push_back(ffd.cFileName);
-                } while (FindNextFileW(hF, &ffd));
-                FindClose(hF);
-            }
-        }
+        auto brNames = ctx.store.ListBranchesFromDir(snapDir);
         for (size_t i = 0; i < vers.size(); ++i) {
             const auto& v = vers[i];
             FILETIME ft;
@@ -398,24 +342,40 @@ public:
             std::cout << "未指定文件路径" << std::endl;
             return;
         }
-        if (!verStr.empty() && verStr[0] == L'v') verStr.erase(0, 1);
-        int version = std::stoi(verStr);
+        int version = -1;
+        if (!TryParseVersion(verStr, version)) {
+            std::cout << "无效的版本号: " << narrow(args[2]) << std::endl;
+            return;
+        }
         auto vers = ctx.store.GetVersions(wpath);
-        int latest = static_cast<int>(vers.size()) - 1;
+        if (vers.empty()) {
+            std::cout << "未找到文件的版本记录: " << narrow(wpath) << std::endl;
+            return;
+        }
+        int latest = vers.back().version;
+        if (version < 0 || version > latest) {
+            std::cout << "版本 v" << version << " 不存在，可用范围: v0 ~ v" << latest << std::endl;
+            return;
+        }
         if (version < latest) {
             char buf[64];
             SYSTEMTIME st; GetLocalTime(&st);
             snprintf(buf, sizeof(buf), "fork_v%d_%04d%02d%02dT%02d%02d%02d",
                     version, st.wYear, st.wMonth, st.wDay,
                     st.wHour, st.wMinute, st.wSecond);
-            ctx.store.CopyToBranch(wpath, version + 1, buf);
-            ctx.verTracker.SetState(wpath, version + 1, "");
+            if (!ctx.store.CopyToBranch(wpath, version + 1, buf)) {
+                std::cout << "创建备份分支失败，已中止恢复以保护历史版本" << std::endl;
+                return;
+            }
+            ctx.store.DeleteVersions(wpath, version + 1);
         }
-        ctx.store.DeleteVersions(wpath, version + 1);
-        if (ctx.store.RestoreToFile(wpath, version, wpath))
+        if (ctx.store.RestoreToFile(wpath, version, wpath)) {
+            std::string hash = ComputeFileHash(wpath);
+            ctx.verTracker.SetState(wpath, version + 1, hash);
             std::cout << "已恢复到 v" << version << " -> " << narrow(wpath) << std::endl;
-        else
+        } else {
             std::cout << "恢复失败" << std::endl;
+        }
     }
 };
 
@@ -441,14 +401,31 @@ public:
             std::cout << "未指定文件路径" << std::endl;
             return;
         }
-        if (!verStr.empty() && verStr[0] == L'v') verStr.erase(0, 1);
-        int version = std::stoi(verStr);
+        int version = -1;
+        if (!TryParseVersion(verStr, version)) {
+            std::cout << "无效的版本号: " << narrow(args[2]) << std::endl;
+            return;
+        }
         std::vector<uint8_t> content;
         if (!branchPath.empty())
             content = ctx.store.GetBranchContent(wpath, branchPath, version);
         else
             content = ctx.store.GetContent(wpath, version);
-        if (content.empty()) {
+
+        bool versionExists = !content.empty();
+        if (!versionExists) {
+            auto infos = !branchPath.empty()
+                ? ctx.store.GetBranchVersions(wpath, branchPath)
+                : ctx.store.GetVersions(wpath);
+            for (const auto& si : infos) {
+                if (si.version == version) {
+                    versionExists = true;
+                    break;
+                }
+            }
+        }
+
+        if (!versionExists) {
             std::cout << "读取 v" << version << " 失败或版本不存在" << std::endl;
         } else if (!outPath.empty()) {
             HANDLE h = CreateFileW(outPath.c_str(), GENERIC_WRITE, 0,
@@ -457,11 +434,15 @@ public:
                 std::cout << "写入 " << narrow(outPath) << " 失败" << std::endl;
             else {
                 DWORD written = 0;
-                WriteFile(h, content.data(), static_cast<DWORD>(content.size()), &written, nullptr);
+                if (!content.empty()) {
+                    WriteFile(h, content.data(), static_cast<DWORD>(content.size()), &written, nullptr);
+                }
                 CloseHandle(h);
                 std::cout << "已输出到 " << narrow(outPath) << "（"
                           << content.size() << " 字节）" << std::endl;
             }
+        } else if (content.empty()) {
+            std::cout << "（空文件，0 字节）" << std::endl;
         } else {
             if (content.size() >= 3 && content[0] == 0xEF && content[1] == 0xBB && content[2] == 0xBF)
                 content.erase(content.begin(), content.begin() + 3);
@@ -534,24 +515,9 @@ public:
                 return;
             }
         }
-        {
-            std::wstring brDir = ctx.store.SnapshotsPath() + L"\\";
-            for (size_t i = 0; i < wpath.size(); ++i) {
-                if (i == 1 && wpath[i] == L':') continue;
-                brDir.push_back(wpath[i]);
-            }
-            brDir += L"\\.branches\\";
-            int wlen = MultiByteToWideChar(CP_UTF8, 0, branchName.c_str(), -1, nullptr, 0);
-            std::wstring wb(wlen, L'\0');
-            MultiByteToWideChar(CP_UTF8, 0, branchName.c_str(), -1, &wb[0], wlen);
-            while (!wb.empty() && wb.back() == L'\0') wb.pop_back();
-            WIN32_FIND_DATAW ffd;
-            HANDLE hF = FindFirstFileW((brDir + wb + L"\\*").c_str(), &ffd);
-            if (hF == INVALID_HANDLE_VALUE) {
-                std::cout << "分支 '" << branchName << "' 已被切换或删除" << std::endl;
-                return;
-            }
-            FindClose(hF);
+        if (!ctx.store.BranchExists(wpath, branchName)) {
+            std::cout << "分支 '" << branchName << "' 已被切换或删除" << std::endl;
+            return;
         }
         if (!ctx.store.PromoteBranch(wpath, branchName, forkPoint)) {
             std::cout << "切换分支失败" << std::endl;
@@ -612,13 +578,6 @@ public:
     }
 };
 
-class DeleteComand : public Command {
-public:
-    const wchar_t* Name() const override { return L"delete"; }
-    const wchar_t* Description() const override { return L"删除指定目录或文件的所有版本记录"; }
-
-};
-
 class DeleteCommand : public Command {
 public:
     const wchar_t* Name() const override { return L"delete"; }
@@ -675,60 +634,11 @@ public:
 
 private:
     static bool DeleteSnapshots(const std::wstring& fullPath, CliContext& ctx) {
-        // 1. 删除版本文件（v0, v1.delta, ...）
-        ctx.store.DeleteVersions(fullPath, 0);
-
-        // 2. 构造快照目录路径
-        std::wstring snapDir = ctx.store.SnapshotsPath() + L"\\" + ToVirt(fullPath);
-
-        // 3. 删除 .branches 目录（递归）
-        std::wstring brDir = snapDir + L"\\.branches";
-        DWORD brAttr = GetFileAttributesW(brDir.c_str());
-        if (brAttr != INVALID_FILE_ATTRIBUTES && (brAttr & FILE_ATTRIBUTE_DIRECTORY)) {
-            RemoveDirRecursive(brDir);
+        if (!ctx.store.DeleteTrackedFile(fullPath)) {
+            return false;
         }
-
-        // 4. 清理快照目录中可能残留的文件，然后删除目录
-        CleanDir(snapDir);
-        RemoveDirectoryW(snapDir.c_str());
-
-        // 5. 重置版本追踪状态
         ctx.verTracker.SetState(fullPath, 0, "");
         return true;
-    }
-
-    static void RemoveDirRecursive(const std::wstring& dir) {
-        WIN32_FIND_DATAW ffd;
-        HANDLE hFind = FindFirstFileW((dir + L"\\*").c_str(), &ffd);
-        if (hFind == INVALID_HANDLE_VALUE) return;
-        do {
-            if (wcscmp(ffd.cFileName, L".") == 0 || wcscmp(ffd.cFileName, L"..") == 0) continue;
-            std::wstring child = dir + L"\\" + ffd.cFileName;
-            if (ffd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
-                RemoveDirRecursive(child);
-                RemoveDirectoryW(child.c_str());
-            } else {
-                DeleteFileW(child.c_str());
-            }
-        } while (FindNextFileW(hFind, &ffd));
-        FindClose(hFind);
-    }
-
-    static void CleanDir(const std::wstring& dir) {
-        WIN32_FIND_DATAW ffd;
-        HANDLE hFind = FindFirstFileW((dir + L"\\*").c_str(), &ffd);
-        if (hFind == INVALID_HANDLE_VALUE) return;
-        do {
-            if (wcscmp(ffd.cFileName, L".") == 0 || wcscmp(ffd.cFileName, L"..") == 0) continue;
-            std::wstring child = dir + L"\\" + ffd.cFileName;
-            if (ffd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
-                RemoveDirRecursive(child);
-                RemoveDirectoryW(child.c_str());
-            } else {
-                DeleteFileW(child.c_str());
-            }
-        } while (FindNextFileW(hFind, &ffd));
-        FindClose(hFind);
     }
 };
 

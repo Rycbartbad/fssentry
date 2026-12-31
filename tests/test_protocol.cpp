@@ -1,0 +1,315 @@
+#include "test_assert.h"
+
+#include "daemon/sentry_service.h"
+#include "protocol/framing.h"
+#include "protocol/json_rpc.h"
+#include "storage/diff.h"
+
+#include <iostream>
+#include <map>
+#include <string>
+#include <vector>
+
+using namespace fssentry;
+
+namespace {
+
+class MockBackend : public ISentryBackend {
+public:
+    MockBackend() {
+        std::string v0 = "int main() {\n    return 0;\n}\n";
+        std::string v1 = "int main() {\n    int x = 1;\n    return x;\n}\n";
+        versions_["D:\\app\\main.cpp"] = {
+            std::vector<uint8_t>(v0.begin(), v0.end()),
+            std::vector<uint8_t>(v1.begin(), v1.end())
+        };
+        std::string working = "int main() {\n    int x = 2;\n    return x;\n}\n";
+        working_["D:\\app\\main.cpp"] = std::vector<uint8_t>(working.begin(), working.end());
+    }
+
+    ServiceStatus GetStatus() override {
+        return {"C:\\ProgramData\\fssentry\\repo", versions_.size(), {1024, 2048}, 50, 10};
+    }
+
+    bool ReloadConfig(const std::string&, size_t& outProcessCount) override {
+        outProcessCount = 2;
+        return true;
+    }
+
+    std::vector<TrackedFileSummary> ListFiles(const std::string&) override {
+        std::vector<TrackedFileSummary> out;
+        for (const auto& kv : versions_) {
+            out.push_back({kv.first, static_cast<int>(kv.second.size())});
+        }
+        return out;
+    }
+
+    std::vector<VersionEntry> ListVersions(const std::string& path, const std::string&) override {
+        auto it = versions_.find(path);
+        if (it == versions_.end()) return {};
+        std::vector<VersionEntry> out;
+        for (size_t i = 0; i < it->second.size(); ++i) {
+            out.push_back({static_cast<int>(i), 1000 + i, it->second[i].size()});
+        }
+        return out;
+    }
+
+    std::vector<std::string> ListBranches(const std::string&) override {
+        return branches_;
+    }
+
+    bool ReadVersionContent(const std::string& path, int version, const std::string&,
+                            std::vector<uint8_t>& outData) override {
+        auto it = versions_.find(path);
+        if (it == versions_.end() || version < 0 || static_cast<size_t>(version) >= it->second.size())
+            return false;
+        outData = it->second[static_cast<size_t>(version)];
+        return true;
+    }
+
+    bool ReadWorkingFile(const std::string& path, std::vector<uint8_t>& outData) override {
+        auto it = working_.find(path);
+        if (it == working_.end()) return false;
+        outData = it->second;
+        return true;
+    }
+
+    RestoreResult RestoreVersion(const std::string& path, int version) override {
+        auto it = versions_.find(path);
+        if (it == versions_.end() || version < 0 || static_cast<size_t>(version) >= it->second.size())
+            return {false, -1, "", "Version not found"};
+        branches_.push_back("fork_v" + std::to_string(version) + "_20261231");
+        return {true, version, branches_.back(), ""};
+    }
+
+    bool SwitchBranch(const std::string&, const std::string& branch,
+                      int& outLatestVersion, std::string&) override {
+        for (const auto& b : branches_) {
+            if (b == branch) {
+                outLatestVersion = 1;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    bool DeleteBranch(const std::string&, const std::string& branch) override {
+        for (auto it = branches_.begin(); it != branches_.end(); ++it) {
+            if (*it == branch) {
+                branches_.erase(it);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    bool DeleteTrackedFile(const std::string& path) override {
+        return versions_.erase(path) > 0;
+    }
+
+    bool RegisterProcess(uint32_t pid, const std::string&, bool, size_t& outCount) override {
+        if (pid == 0) return false;
+        pids_.push_back(pid);
+        outCount = pids_.size();
+        return true;
+    }
+
+    bool UnregisterProcess(uint32_t pid, size_t& outCount) override {
+        for (auto it = pids_.begin(); it != pids_.end(); ++it) {
+            if (*it == pid) {
+                pids_.erase(it);
+                outCount = pids_.size();
+                return true;
+            }
+        }
+        outCount = pids_.size();
+        return false;
+    }
+
+    std::vector<uint32_t> ListMonitoredPids() override {
+        return pids_;
+    }
+
+private:
+    std::map<std::string, std::vector<std::vector<uint8_t>>> versions_;
+    std::map<std::string, std::vector<uint8_t>> working_;
+    std::vector<std::string> branches_;
+    std::vector<uint32_t> pids_ = {1024, 2048};
+};
+
+} // anonymous namespace
+
+static void TestFraming() {
+    // 1. Normal JSON payload round-trip
+    std::string payload = R"({"jsonrpc":"2.0","id":"1","method":"status.get"})";
+    std::vector<uint8_t> frame;
+    TEST_CHECK(EncodeFrame(payload, frame));
+    TEST_CHECK(frame.size() == 4 + payload.size());
+    TEST_CHECK(DecodeFrameHeader(frame.data()) == payload.size());
+
+    std::string decoded;
+    TEST_CHECK(DecodeFrame(frame, decoded));
+    TEST_CHECK(decoded == payload);
+
+    // 2. Empty payload round-trip
+    std::vector<uint8_t> emptyFrame;
+    TEST_CHECK(EncodeFrame("", emptyFrame));
+    TEST_CHECK(emptyFrame.size() == 4);
+    TEST_CHECK(DecodeFrame(emptyFrame, decoded));
+    TEST_CHECK(decoded.empty());
+
+    // 3. Truncated frame rejected
+    std::vector<uint8_t> truncated(frame.begin(), frame.end() - 3);
+    TEST_CHECK(!DecodeFrame(truncated, decoded));
+
+    // 4. Short header rejected
+    std::vector<uint8_t> shortHdr = {0x01, 0x00};
+    TEST_CHECK(!DecodeFrame(shortHdr, decoded));
+
+    // 5. Oversized length header (> 16MB) rejected
+    std::vector<uint8_t> oversizedHdr(4, 0);
+    EncodeFrameHeader(kMaxRpcFrameBytes + 1, oversizedHdr.data());
+    TEST_CHECK(!DecodeFrame(oversizedHdr, decoded));
+
+    std::cout << "[PASS] Length-prefixed Framing\n";
+}
+
+static void TestJsonParserUnicodeAndValidation() {
+    // 1. BMP Unicode escape (\u4e2d\u6587 -> "中文") and surrogate pair (\uD83D\uDE80 -> rocket U+1F680)
+    RpcRequest req;
+    std::string err;
+    bool ok = ParseRpcRequest(
+        R"({"jsonrpc":"2.0","id":"1","method":"version.list","params":{"path":"D:\\\u4e2d\u6587\\\uD83D\uDE80.txt","count":42,"flag":true}})",
+        req, err);
+    TEST_CHECK(ok);
+    const std::string expectedPath = std::string("D:\\") + "\xE4\xB8\xAD\xE6\x96\x87" + "\\" + "\xF0\x9F\x9A\x80.txt";
+    TEST_CHECK(req.GetString("path") == expectedPath);
+    TEST_CHECK(req.GetInt("count") == 42);
+    TEST_CHECK(req.GetString("flag") == "true");
+
+    // 2. Malformed bareword token rejected
+    RpcRequest badReq;
+    TEST_CHECK(!ParseRpcRequest(R"({"jsonrpc":"2.0","id":"1","method":"version.show","params":{"version":v1}})", badReq, err));
+
+    // 3. Parse error uses null id
+    RpcDispatcher disp;
+    std::string parseErrResp = disp.DispatchRaw("{bad json");
+    TEST_CHECK(parseErrResp.find("\"id\":null") != std::string::npos);
+    TEST_CHECK(parseErrResp.find("-32700") != std::string::npos);
+
+    std::cout << "[PASS] JSON Parser Unicode & Validation\n";
+}
+
+static void TestLineDiff() {
+    std::string a = "line1\nline2\nline3\nline4\n";
+    std::string b = "line1\nline2_mod\nline3\nline4\nline5\n";
+    auto diff = ComputeLineDiff(
+        std::vector<uint8_t>(a.begin(), a.end()),
+        std::vector<uint8_t>(b.begin(), b.end()),
+        2
+    );
+    TEST_CHECK(!diff.isBinary);
+    TEST_CHECK(diff.removedLines == 1);
+    TEST_CHECK(diff.addedLines == 2);
+    TEST_CHECK(!diff.hunks.empty());
+
+    std::string unified = FormatUnifiedDiff(diff, "v0", "v1");
+    TEST_CHECK(unified.find("-line2\n") != std::string::npos);
+    TEST_CHECK(unified.find("+line2_mod\n") != std::string::npos);
+    TEST_CHECK(unified.find("+line5\n") != std::string::npos);
+
+    // Binary detection
+    auto binDiff = ComputeLineDiff({0x00, 0x01, 0x02}, {0x00, 0x03});
+    TEST_CHECK(binDiff.isBinary);
+
+    std::cout << "[PASS] ComputeLineDiff & FormatUnifiedDiff\n";
+}
+
+static void TestRpcAndSentryService() {
+    MockBackend backend;
+    EventBus bus;
+    SentryService service(backend, bus);
+    RpcDispatcher dispatcher;
+    dispatcher.SetAuthToken("secret-token-123");
+    service.RegisterHandlers(dispatcher);
+
+    TEST_CHECK(dispatcher.VerifyToken("secret-token-123"));
+    TEST_CHECK(!dispatcher.VerifyToken("wrong-token"));
+
+    std::vector<std::string> receivedEvents;
+    uint64_t subId = bus.Subscribe([&](const std::string& ev) {
+        receivedEvents.push_back(ev);
+    });
+    TEST_CHECK(bus.SubscriberCount() == 1);
+
+    // 1. Unauthorized call rejected
+    std::string unauth = dispatcher.DispatchRaw(
+        R"({"jsonrpc":"2.0","id":"1","method":"status.get","params":{}})"
+    );
+    TEST_CHECK(unauth.find("-32001") != std::string::npos);
+
+    // 2. Authorized status.get
+    std::string stResp = dispatcher.DispatchRaw(
+        R"({"jsonrpc":"2.0","id":"2","token":"secret-token-123","method":"status.get","params":{}})"
+    );
+    TEST_CHECK(stResp.find("\"tracked_files\":1") != std::string::npos);
+    TEST_CHECK(stResp.find("1024,2048") != std::string::npos);
+
+    // 3. version.diff (v0 -> working)
+    std::string diffResp = dispatcher.DispatchRaw(
+        R"({"jsonrpc":"2.0","id":"3","token":"secret-token-123","method":"version.diff","params":{"path":"D:\\app\\main.cpp","from":0,"to":"working"}})"
+    );
+    TEST_CHECK(diffResp.find("\"added\":2") != std::string::npos);
+    TEST_CHECK(diffResp.find("\"removed\":1") != std::string::npos);
+    TEST_CHECK(diffResp.find("\"hunks\":[") != std::string::npos);
+
+    // 4. version.restore broadcasts branch.changed event
+    std::string restoreResp = dispatcher.DispatchRaw(
+        R"({"jsonrpc":"2.0","id":"4","token":"secret-token-123","method":"version.restore","params":{"path":"D:\\app\\main.cpp","version":0}})"
+    );
+    TEST_CHECK(restoreResp.find("\"restored\":true") != std::string::npos);
+    TEST_CHECK(restoreResp.find("fork_v0_20261231") != std::string::npos);
+    TEST_CHECK(receivedEvents.size() == 1);
+    TEST_CHECK(receivedEvents[0].find("\"type\":\"branch.changed\"") != std::string::npos);
+
+    // 5. branch.delete
+    std::string delBrResp = dispatcher.DispatchRaw(
+        R"({"jsonrpc":"2.0","id":"5","token":"secret-token-123","method":"branch.delete","params":{"path":"D:\\app\\main.cpp","branch":"fork_v0_20261231"}})"
+    );
+    TEST_CHECK(delBrResp.find("\"deleted\":true") != std::string::npos);
+    TEST_CHECK(receivedEvents.size() == 2);
+
+    // 6. process.add / process.list / process.remove
+    std::string addProcResp = dispatcher.DispatchRaw(
+        R"({"jsonrpc":"2.0","id":"6","token":"secret-token-123","method":"process.add","params":{"pid":9001,"label":"dsh","include_children":true}})"
+    );
+    TEST_CHECK(addProcResp.find("\"registered\":true") != std::string::npos);
+    TEST_CHECK(addProcResp.find("\"monitored_count\":3") != std::string::npos);
+    TEST_CHECK(receivedEvents.size() == 3);
+    TEST_CHECK(receivedEvents[2].find("\"type\":\"process.changed\"") != std::string::npos);
+
+    std::string listProcResp = dispatcher.DispatchRaw(
+        R"({"jsonrpc":"2.0","id":"7","token":"secret-token-123","method":"process.list","params":{}})"
+    );
+    TEST_CHECK(listProcResp.find("9001") != std::string::npos);
+
+    std::string remProcResp = dispatcher.DispatchRaw(
+        R"({"jsonrpc":"2.0","id":"8","token":"secret-token-123","method":"process.remove","params":{"pid":9001}})"
+    );
+    TEST_CHECK(remProcResp.find("\"removed\":true") != std::string::npos);
+    TEST_CHECK(receivedEvents.size() == 4);
+
+    bus.Unsubscribe(subId);
+    TEST_CHECK(bus.SubscriberCount() == 0);
+
+    std::cout << "[PASS] RpcDispatcher, EventBus & SentryService (v1)\n";
+}
+
+int main() {
+    TestFraming();
+    TestJsonParserUnicodeAndValidation();
+    TestLineDiff();
+    TestRpcAndSentryService();
+    std::cout << "ALL PROTOCOL & SERVICE TESTS PASSED!\n";
+    return 0;
+}

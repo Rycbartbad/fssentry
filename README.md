@@ -2,70 +2,124 @@
 
 **File System Sentry** — Real-time snapshot versioning tool powered by Windows ETW (Event Tracing for Windows) kernel-level file I/O monitoring.
 
-fssentry uses ETW to capture file operations of target processes (e.g., AI coding assistants), automatically creates versioned snapshots with binary delta compression, and provides an interactive CLI for file browsing, version restoration, and branch management.
-
----
+fssentry uses ETW to capture file operations of target processes (e.g., AI coding assistants), automatically filters noisy cache/temp paths with a five-dimensional noise detection engine, creates versioned snapshots asynchronously with binary delta compression, and provides both an interactive standalone CLI (`fssentry`) and a multi-frontend daemon (`fssentryd`) + unprivileged thin CLI (`fssentry-cli`).
 
 ## Features
 
-- **Kernel-level file I/O monitoring** — Captures file create, read, write, delete, rename and other operations in real-time via Windows ETW
-- **Process whitelist** — Monitors only specified processes; automatically discovers newly launched matching processes
-- **Path blacklist** — Flexible wildcard-based path filtering to exclude system and temporary files
-- **Incremental version snapshots** — Automatically creates snapshots on file change; subsequent versions store only binary deltas (rsync-style rolling hash compression) to save disk space
-- **Version chain rebase** — Automatically compresses the delta chain when version count exceeds the threshold, retaining only the most recent N versions
-- **Branch management** — Create branches from any version (`restore`), switch between branches (`switch`), and promote branches to mainline (automatic on `switch`)
-- **Interactive CLI** — Unix-like command-line interface with command history and file content inspection
-
----
+- **Kernel-level file I/O & process-tree monitoring** — Captures file create, read, write, delete, rename and real-time child process creation/exit via Windows ETW (`FileIo` + `Process`), automatically inheriting monitoring across spawned shells/tools (`pwsh`, `bash`, `python`, `git`)
+- **Windows Service & DeepSeek Harness plugin** — Install `fssentryd` as an auto-start Windows Service (`--install-service`), dynamically register PIDs via `process.add`, and integrate directly with DeepSeek Harness via `clients/dsh-plugin/`
+- **Asynchronous snapshot pipeline** — Decouples ETW event capture from SHA-256 hashing, delta encoding, content inspection, and disk I/O via a dedicated worker thread
+- **Multi-frontend daemon architecture** — Privileged background daemon (`fssentryd`) exposes length-prefixed JSON-RPC 2.0 + real-time event streaming over Windows Named Pipe to unprivileged clients (`fssentry-cli`)
+- **Automatic noise governance** — Five-dimensional scoring engine (`NoiseDetector`) with hard-veto protection for pre-existing user files and personal assets, automatic safe directory roll-up, and hot-reloaded `[auto_blacklist]` / `[noise_allowlist]`
+- **External configuration** — Configure process whitelist, repository path, daemon pipe, noise thresholds, and rebase thresholds via `config/fssentry.ini` or `--config <path>`
+- **Incremental version snapshots & line diff** — In-memory delta chain reconstruction with rsync-style rolling hash compression, atomic writes, and structured unified line diff
+- **Version chain rebase & branch management** — Automatically compresses the delta chain while renumbering surviving branches; create branches on `restore`, switch between branches with `switch`, and promote branches to mainline
 
 ## Requirements
 
 | Condition | Detail |
-|-----------|--------|
+| :--- | :--- |
 | OS | Windows 10+ (x64 only) |
-| Compiler | MSVC (Visual Studio 2019+) |
+| Compiler | MSVC (Visual Studio 2019+, C++17) |
 | CMake | 3.28+ |
-| Privilege | **Administrator** (required by ETW kernel tracing — `SeSystemProfilePrivilege`) |
+| Privilege | **Administrator** for `fssentry.exe` / `fssentryd.exe` (ETW `SeSystemProfilePrivilege`); standard user (`asInvoker`) for `fssentry-cli.exe` |
 
 ### Dependencies
 
-- `bcrypt` — SHA-256 hashing (system library)
-- `advapi32` — ETW session management (system library)
-- `tdh` — ETW event decoding (system library)
+- `bcrypt` — SHA-256 hashing & CSPRNG session tokens (Windows system library)
+- `advapi32` — ETW session management & Named Pipe / file DACLs (Windows system library)
+- `tdh` — ETW event decoding (Windows system library)
+- `shell32` — Wide-character command-line parsing (`CommandLineToArgvW`)
 
-### Build
+### Build & Test
 
 ```powershell
-# Build Release with CMake
+# Configure and build Release (automatically copies config/fssentry.ini next to binaries)
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release
 
-# Run (requires administrator)
-# The program will attempt to launch in Windows Terminal; pass --no-wt to disable
-.\build\Release\fssentry.exe
+# Run unit & Windows integration tests (assertions remain active in both Debug and Release)
+ctest --test-dir build -C Release --output-on-failure
+
+# Run standalone interactive CLI (requires administrator)
+.\build\Release\fssentry.exe --config .\config\fssentry.ini --no-wt
+
+# Or install fssentryd as an auto-start Windows Service (administrator)
+.\build\Release\fssentryd.exe --install-service --config .\config\fssentry.ini
+Start-Service fssentryd
+
+# Query via unprivileged thin CLI (standard user)
+.\build\Release\fssentry-cli.exe status
+
+# Connect DeepSeek Harness plugin (clients/dsh-plugin)
+dsh plugin --profile web add "link:D:\Antigravity Workspace\fssentry\clients\dsh-plugin"
 ```
 
----
+## Project Layout
+
+```text
+fssentry/
+  CMakeLists.txt
+  config/
+    fssentry.ini            # Default external configuration template
+  protocol/
+    schema_v1.md            # JSON-RPC 2.0 & event streaming protocol spec
+  clients/
+    cli/
+      main.cpp              # Unprivileged thin CLI (fssentry-cli)
+    dsh-plugin/             # DeepSeek Harness (Cordis) plugin (zero native deps)
+      package.json
+      cordis.patch.yml
+      src/                  # Named Pipe client, framing, DSH tools & Cordis entry
+      test/                 # Node.js integration tests
+  src/
+    app/
+      main.cpp              # Standalone interactive entry point (fssentry)
+      config.h/.cpp         # Zero-dependency INI configuration loader & serializer
+      noise_detector.h/.cpp # Five-dimensional noise scoring & auto-blacklist engine
+      snapshot_worker.h/.cpp# Async snapshot worker thread & event coalescer
+    capture/
+      etw_capture.h/.cpp    # ETW kernel session, event parsing & handle resolver
+      process_tracker.h/.cpp# Thread-safe process whitelist, PID pruning & blacklist
+      lru_cache.h           # O(1) hash + doubly-linked-list LRU cache
+    daemon/
+      daemon_main.cpp       # Privileged background daemon entry point (fssentryd)
+      pipe_server.h/.cpp    # Overlapped Named Pipe JSON-RPC & event stream server
+      sentry_service.h/.cpp # Unified v1 RPC service facade
+      win_backend.h/.cpp    # Windows backend wiring store, tracker & noise engine
+      win_service.h/.cpp    # Windows Service (SCM) install/uninstall & lifecycle
+    protocol/
+      framing.h             # 4-byte little-endian length-prefixed framing
+      json_rpc.h/.cpp       # Zero-dependency JSON-RPC 2.0 parser, dispatcher & EventBus
+    storage/
+      snapshot_store.h/.cpp # Thread-safe snapshot repository, rebase & branch management
+      version_tracker.h/.cpp# Thread-safe case-insensitive version & hash state
+      delta.h/.cpp          # Binary rolling-hash delta encode/decode
+      diff.h/.cpp           # Cross-platform structured line diff engine
+      hash.h                # BCrypt SHA-256 file hashing
+    cli/
+      cli.h/.cpp            # Standalone interactive CLI commands
+    common/
+      encoding.h/.cpp       # UTF-8 / UTF-16 conversion
+      path_utils.h/.cpp     # Path normalization, wildcards & quoted arg parser
+      fs_utils.h/.cpp       # std::filesystem directory helpers
+  tests/
+    CMakeLists.txt
+    test_assert.h           # Always-on test assertions (safe under NDEBUG)
+    test_core.cpp           # Core utilities, delta & config tests
+    test_protocol.cpp       # Framing, JSON-RPC, diff & SentryService tests
+    test_noise.cpp          # NoiseDetector & noise.* RPC tests
+    test_win_integration.cpp# Windows SnapshotStore, SnapshotWorker, ProcessTracker & Pipe tests
+```
 
 ## Usage
 
-### Quick Start
+On startup, `fssentry.exe` and `fssentryd.exe` load configuration from `--config <path>` if provided, or `fssentry.ini` next to the executable (automatically copied during build). If no configuration file is found, built-in defaults have an empty `[processes]` whitelist (zero hardcoded third-party process names or blacklists) and repository at `%ProgramData%\fssentry\repo`, printing a startup warning.
 
-```powershell
-# Run as administrator
-fssentry.exe
-```
-
-On startup, the program will:
-1. Enable required ETW privileges
-2. Scan and monitor `opencode.exe` and `claude.exe` processes
-3. Create the snapshot repository at `%ProgramData%\fssentry\repo`
-4. Enter the interactive CLI
-
-### Commands
+### Standalone Interactive CLI (`fssentry`)
 
 | Command | Description |
-|---------|-------------|
+| :--- | :--- |
 | `ls` | List files and directories in the current directory, showing version count per file |
 | `cd <dir>` | Change directory (`..` for parent, `/` for root) |
 | `tree [path]` | Display version history and branch structure as a tree |
@@ -77,69 +131,25 @@ On startup, the program will:
 | `help` | Show help information |
 | `quit` / `exit` | Exit |
 
-### Example Session
+### Thin Daemon Client (`fssentry-cli`)
 
-```
-> ls
-  d:/projects/
-  d:/work/
-> cd d:/projects/myapp/src
-> tree
-  main.cpp  [12v]
-  utils/
-  ├── helper.cpp  [5v]
-  └── config.json  [3v]
-> tree main.cpp
-d:\projects\myapp\src\main.cpp
-├─ v0  2026/06/17 10:00  2048 bytes
-├─ v1  2026/06/17 10:05  2100 bytes
-├─ v2  2026/06/17 10:12  2156 bytes
-└─ v3  2026/06/17 10:30  2200 bytes
-> show main.cpp v2
-// ... displays v2 content ...
-> restore main.cpp v2
-Restored to v2 -> d:\projects\myapp\src\main.cpp
-> tree main.cpp
-d:\projects\myapp\src\main.cpp
-├─ v0  2026/06/17 10:00  2048 bytes
-├─ v1  2026/06/17 10:05  2100 bytes
-├─ v2  2026/06/17 10:12  2156 bytes
-├─ v3  2026/06/17 10:30  2200 bytes
-└─ .branches
-   └─ fork_v2_20260617T104500
-      └─ v3
-```
+`fssentry-cli [--runtime <path>] <command> [args]` supports `status`, `ls`, `versions`, `show`, `diff`, `restore`, `switch`, `delete-branch`, `delete`, `reload`, `noise-list`, `noise-accept`, `noise-dismiss`, `noise-revert`, `process-add`, `process-remove`, `process-list`, and `monitor`. See [protocol/schema_v1.md](protocol/schema_v1.md) for the full RPC specification and [clients/dsh-plugin/README.md](clients/dsh-plugin/README.md) for DeepSeek Harness integration.
 
-### Modules
+## Storage Layout
 
-| Module | Files | Responsibility |
-|--------|-------|---------------|
-| `EtwCapture` | `etw_capture.h/.cpp` | ETW kernel session management, event capture & parsing, file path resolution (device path → DOS path), LRU cache |
-| `ProcessTracker` | `process_tracker.h/.cpp` | Process whitelist/path blacklist management, Toolhelp32 snapshot scanning |
-| `SnapshotStore` | `snapshot_store.h/.cpp` | Snapshot repository directory structure, incremental version storage/reconstruction, branch operations (create/switch/promote/delete), delta chain rebase |
-| `Delta` | `delta.h/.cpp` | Custom binary delta encode/decode (rolling hash sliding window match, copy/insert instructions) |
-| `VersionTracker` | `version_tracker.h/.cpp` | In-memory version counting + SHA-256 hash deduplication |
-| `Hash` | `hash.h` | SHA-256 file hashing (inline, BCrypt API) |
-| `CLI` | `cli.h/.cpp` | Interactive command line (Command pattern, Unix-like virtual file system, history) |
-
-### Storage Layout
-
-```
+```text
 %ProgramData%\fssentry\repo\
-└── snapshots\
-    └── <drive><rel_path>\
-        ├── v0                ← base file (full copy)
-        ├── v1.delta          ← v0 → v1 binary delta
-        ├── v2.delta          ← v1 → v2 binary delta
-        └── .branches\
-            └── fork_v2_20260617T104500\
-                ├── v3.delta  ← delta forked from v2
-                └── ...
+  snapshots\
+    <drive><rel_path>\
+      v0                      # Base file (full copy)
+      v1.delta                # v0 -> v1 binary delta
+      v2.delta                # v1 -> v2 binary delta
+      .branches\
+        fork_v2_20260617T104500\
+          v3.delta            # Delta forked from v2
 ```
 
-> No metadata files — all state is derived entirely from the directory structure.
-
----
+No metadata files — all state is derived entirely from the directory structure.
 
 ## License
 

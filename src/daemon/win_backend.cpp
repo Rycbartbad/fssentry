@@ -1,0 +1,365 @@
+/// @file win_backend.cpp
+/// @brief Windows 守护进程后端实现
+
+#include "daemon/win_backend.h"
+#include "common/encoding.h"
+#include "common/path_utils.h"
+#include "storage/delta.h"
+#include "storage/hash.h"
+
+#include <algorithm>
+#include <cstdio>
+
+namespace fssentry {
+
+WinSentryBackend::WinSentryBackend(SnapshotStore& store,
+                                   VersionTracker& verTracker,
+                                   ProcessTracker& procTracker,
+                                   NoiseDetector& noiseDetector,
+                                   AppConfig& config,
+                                   std::wstring configPath)
+    : store_(store)
+    , verTracker_(verTracker)
+    , procTracker_(procTracker)
+    , noiseDetector_(noiseDetector)
+    , config_(config)
+    , defaultConfigPath_(std::move(configPath))
+{
+}
+
+ServiceStatus WinSentryBackend::GetStatus()
+{
+    ServiceStatus st;
+    {
+        std::lock_guard<std::mutex> lock(cfgMutex_);
+        st.repoPath    = ToUtf8(config_.repoPath);
+        st.maxVersions = config_.maxVersions;
+        st.rebaseKeep  = config_.rebaseKeep;
+    }
+    st.trackedFiles = store_.ListTrackedPaths().size();
+    auto pids = procTracker_.GetMonitoredPids();
+    st.monitoredPids.reserve(pids.size());
+    for (DWORD pid : pids) {
+        st.monitoredPids.push_back(static_cast<uint32_t>(pid));
+    }
+    return st;
+}
+
+bool WinSentryBackend::ReloadConfig(const std::string& configPath, size_t& outProcessCount)
+{
+    std::wstring targetPath = configPath.empty() ? defaultConfigPath_ : ToWide(configPath);
+    if (targetPath.empty()) return false;
+
+    AppConfig next = LoadDefaultConfig();
+    if (!LoadConfigFromFile(targetPath, next)) {
+        return false;
+    }
+    AppConfig expanded = next;
+    ExpandConfigEnvVars(expanded);
+
+    procTracker_.LoadWhitelist(expanded.processes);
+    procTracker_.LoadBlacklist(BuildEffectiveBlacklist(expanded));
+    procTracker_.DiscoverRunningProcesses();
+    noiseDetector_.SetConfig(expanded.noise);
+    noiseDetector_.SetAllowlist(expanded.noiseAllowlist);
+
+    {
+        std::lock_guard<std::mutex> lock(cfgMutex_);
+        config_ = std::move(next);
+        outProcessCount = config_.processes.size();
+    }
+    return true;
+}
+
+std::vector<TrackedFileSummary> WinSentryBackend::ListFiles(const std::string& prefix)
+{
+    auto paths = store_.ListTrackedPaths();
+    std::wstring normPrefix = prefix.empty() ? L"" : NormalizePathKey(ToWide(prefix));
+    std::vector<TrackedFileSummary> out;
+    out.reserve(paths.size());
+    for (const auto& p : paths) {
+        if (!normPrefix.empty()) {
+            std::wstring np = NormalizePathKey(p);
+            if (np.rfind(normPrefix, 0) != 0) continue;
+        }
+        out.push_back({ToUtf8(p), verTracker_.GetVersionCount(p)});
+    }
+    return out;
+}
+
+std::vector<VersionEntry> WinSentryBackend::ListVersions(const std::string& path,
+                                                         const std::string& branch)
+{
+    std::wstring wpath = ToWide(path);
+    auto infos = branch.empty()
+        ? store_.GetVersions(wpath)
+        : store_.GetBranchVersions(wpath, branch);
+    std::vector<VersionEntry> out;
+    out.reserve(infos.size());
+    for (const auto& si : infos) {
+        out.push_back({si.version, si.timestamp, si.fileSize});
+    }
+    return out;
+}
+
+std::vector<std::string> WinSentryBackend::ListBranches(const std::string& path)
+{
+    std::wstring snapDir = store_.GetSnapshotDir(ToWide(path));
+    auto wbranches = store_.ListBranchesFromDir(snapDir);
+    std::vector<std::string> out;
+    out.reserve(wbranches.size());
+    for (const auto& b : wbranches) {
+        out.push_back(ToUtf8(b));
+    }
+    return out;
+}
+
+bool WinSentryBackend::ReadVersionContent(const std::string& path,
+                                          int version,
+                                          const std::string& branch,
+                                          std::vector<uint8_t>& outData)
+{
+    std::wstring wpath = ToWide(path);
+    outData = branch.empty()
+        ? store_.GetContent(wpath, version)
+        : store_.GetBranchContent(wpath, branch, version);
+    if (!outData.empty()) return true;
+
+    auto infos = branch.empty()
+        ? store_.GetVersions(wpath)
+        : store_.GetBranchVersions(wpath, branch);
+    for (const auto& si : infos) {
+        if (si.version == version) return true;
+    }
+    return false;
+}
+
+bool WinSentryBackend::ReadWorkingFile(const std::string& path,
+                                       std::vector<uint8_t>& outData)
+{
+    return ReadFileToMemory(ToWide(path), outData);
+}
+
+RestoreResult WinSentryBackend::RestoreVersion(const std::string& path, int version)
+{
+    std::wstring wpath = ToWide(path);
+    auto vers = store_.GetVersions(wpath);
+    if (vers.empty()) {
+        return {false, -1, "", "Tracked file has no versions"};
+    }
+    int latest = vers.back().version;
+    if (version < 0 || version > latest) {
+        return {false, -1, "", "Version out of range"};
+    }
+
+    std::string createdBranch;
+    if (version < latest) {
+        char buf[64];
+        SYSTEMTIME st;
+        GetLocalTime(&st);
+        std::snprintf(buf, sizeof(buf), "fork_v%d_%04d%02d%02dT%02d%02d%02d",
+                      version, st.wYear, st.wMonth, st.wDay,
+                      st.wHour, st.wMinute, st.wSecond);
+        createdBranch = buf;
+        if (!store_.CopyToBranch(wpath, version + 1, createdBranch)) {
+            return {false, -1, "", "Failed to backup replaced versions to branch"};
+        }
+        store_.DeleteVersions(wpath, version + 1);
+    }
+
+    if (!store_.RestoreToFile(wpath, version, wpath)) {
+        return {false, -1, createdBranch, "Failed to write restored file"};
+    }
+
+    std::string hash = ComputeFileHash(wpath);
+    verTracker_.SetState(wpath, version + 1, hash);
+    return {true, version, createdBranch, ""};
+}
+
+bool WinSentryBackend::SwitchBranch(const std::string& path,
+                                    const std::string& branch,
+                                    int& outLatestVersion,
+                                    std::string& outErr)
+{
+    std::wstring wpath = ToWide(path);
+    int minVer = 0, maxVer = 0;
+    if (!store_.ProbeBranchRange(wpath, branch, minVer, maxVer)) {
+        outErr = "Branch does not exist or is invalid";
+        return false;
+    }
+    int forkPoint = minVer - 1;
+    if (forkPoint >= 0) {
+        auto vers = store_.GetVersions(wpath);
+        if (static_cast<int>(vers.size()) <= forkPoint) {
+            outErr = "Mainline missing fork point version";
+            return false;
+        }
+    }
+    if (!store_.BranchExists(wpath, branch)) {
+        outErr = "Branch no longer exists";
+        return false;
+    }
+    if (!store_.PromoteBranch(wpath, branch, forkPoint)) {
+        outErr = "Failed to promote branch";
+        return false;
+    }
+    auto vers = store_.GetVersions(wpath);
+    if (vers.empty()) {
+        outErr = "Mainline empty after switch";
+        return false;
+    }
+    outLatestVersion = vers.back().version;
+    if (!store_.RestoreToFile(wpath, outLatestVersion, wpath)) {
+        outErr = "Failed to restore working file after switch";
+        return false;
+    }
+    verTracker_.SetState(wpath, outLatestVersion + 1, ComputeFileHash(wpath));
+    return true;
+}
+
+bool WinSentryBackend::DeleteBranch(const std::string& path, const std::string& branch)
+{
+    return store_.DeleteBranch(ToWide(path), branch);
+}
+
+bool WinSentryBackend::DeleteTrackedFile(const std::string& path)
+{
+    std::wstring wpath = ToWide(path);
+    if (!store_.DeleteTrackedFile(wpath)) return false;
+    verTracker_.SetState(wpath, 0, "");
+    return true;
+}
+
+void WinSentryBackend::SyncBlacklistAndPersistLocked()
+{
+    AppConfig expanded = config_;
+    ExpandConfigEnvVars(expanded);
+    procTracker_.LoadBlacklist(BuildEffectiveBlacklist(expanded));
+    noiseDetector_.SetAllowlist(expanded.noiseAllowlist);
+    if (!defaultConfigPath_.empty()) {
+        SaveConfigToFile(defaultConfigPath_, config_);
+    }
+}
+
+void WinSentryBackend::ApplyAutoMutedPattern(const std::wstring& pattern)
+{
+    if (pattern.empty()) return;
+    std::lock_guard<std::mutex> lock(cfgMutex_);
+    std::wstring normNew = NormalizePathKey(pattern);
+    for (const auto& existing : config_.autoBlacklist) {
+        if (NormalizePathKey(existing) == normNew) return;
+    }
+    config_.autoBlacklist.push_back(pattern);
+    SyncBlacklistAndPersistLocked();
+}
+
+std::vector<NoiseCandidate> WinSentryBackend::ListNoiseCandidates()
+{
+    return noiseDetector_.ListCandidates();
+}
+
+bool WinSentryBackend::AcceptNoiseCandidate(const std::string& id,
+                                            bool purgeSnapshots,
+                                            std::string& outPattern)
+{
+    std::wstring pat;
+    if (!noiseDetector_.AcceptCandidate(id, pat)) return false;
+    outPattern = ToUtf8(pat);
+    ApplyAutoMutedPattern(pat);
+
+    if (purgeSnapshots) {
+        for (const auto& tracked : store_.ListTrackedPaths()) {
+            if (procTracker_.IsPathBlacklisted(tracked)) {
+                store_.DeleteTrackedFile(tracked);
+                verTracker_.SetState(tracked, 0, "");
+            }
+        }
+    }
+    return true;
+}
+
+bool WinSentryBackend::DismissNoiseCandidate(const std::string& id,
+                                             std::string& outAllowPattern)
+{
+    std::wstring pat;
+    if (!noiseDetector_.DismissCandidate(id, pat)) return false;
+    outAllowPattern = ToUtf8(pat);
+
+    std::lock_guard<std::mutex> lock(cfgMutex_);
+    std::wstring normNew = NormalizePathKey(pat);
+    bool exists = false;
+    for (const auto& a : config_.noiseAllowlist) {
+        if (NormalizePathKey(a) == normNew) {
+            exists = true;
+            break;
+        }
+    }
+    if (!exists) {
+        config_.noiseAllowlist.push_back(pat);
+    }
+    SyncBlacklistAndPersistLocked();
+    return true;
+}
+
+bool WinSentryBackend::RevertAutoBlacklist(const std::string& pattern)
+{
+    std::wstring wpat = ToWide(pattern);
+    std::wstring normTarget = NormalizePathKey(wpat);
+    bool removed = false;
+    {
+        std::lock_guard<std::mutex> lock(cfgMutex_);
+        auto it = std::remove_if(config_.autoBlacklist.begin(), config_.autoBlacklist.end(),
+            [&](const std::wstring& item) {
+                return NormalizePathKey(item) == normTarget;
+            });
+        if (it != config_.autoBlacklist.end()) {
+            config_.autoBlacklist.erase(it, config_.autoBlacklist.end());
+            removed = true;
+            SyncBlacklistAndPersistLocked();
+        }
+    }
+    noiseDetector_.RevertPattern(wpat);
+    return removed;
+}
+
+bool WinSentryBackend::RegisterProcess(uint32_t pid,
+                                       const std::string& label,
+                                       bool includeChildren,
+                                       size_t& outMonitoredCount)
+{
+    if (pid == 0) return false;
+    if (!procTracker_.AddProcess(static_cast<DWORD>(pid), ToWide(label), includeChildren)) {
+        return false;
+    }
+    // 立即展开该进程已有的子进程树
+    if (includeChildren) {
+        procTracker_.DiscoverRunningProcesses();
+    }
+    outMonitoredCount = procTracker_.GetMonitoredPids().size();
+    return true;
+}
+
+bool WinSentryBackend::UnregisterProcess(uint32_t pid, size_t& outMonitoredCount)
+{
+    if (pid == 0) return false;
+    if (!procTracker_.IsMonitored(static_cast<DWORD>(pid))) {
+        outMonitoredCount = procTracker_.GetMonitoredPids().size();
+        return false;
+    }
+    procTracker_.RemoveProcess(static_cast<DWORD>(pid));
+    outMonitoredCount = procTracker_.GetMonitoredPids().size();
+    return true;
+}
+
+std::vector<uint32_t> WinSentryBackend::ListMonitoredPids()
+{
+    auto pids = procTracker_.GetMonitoredPids();
+    std::vector<uint32_t> out;
+    out.reserve(pids.size());
+    for (DWORD pid : pids) {
+        out.push_back(static_cast<uint32_t>(pid));
+    }
+    return out;
+}
+
+} // namespace fssentry

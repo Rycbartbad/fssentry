@@ -1,0 +1,112 @@
+/// @file sentry_service.h
+/// @brief 多前端统一业务门面 SentryService 与后端存储抽象接口 ISentryBackend
+#pragma once
+
+#include "app/noise_detector.h"
+#include "protocol/json_rpc.h"
+#include "storage/diff.h"
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace fssentry {
+
+struct ServiceStatus {
+    std::string repoPath;
+    size_t trackedFiles = 0;
+    std::vector<uint32_t> monitoredPids;
+    int maxVersions = 50;
+    int rebaseKeep = 10;
+};
+
+struct TrackedFileSummary {
+    std::string path;
+    int versionCount = 0;
+};
+
+struct VersionEntry {
+    int version = 0;
+    uint64_t timestamp = 0;
+    uint64_t fileSize = 0;
+};
+
+struct RestoreResult {
+    bool ok = false;
+    int version = -1;
+    std::string createdBranch;
+    std::string error;
+};
+
+/// @brief 守护进程存储与运行时后端抽象，便于跨平台单元测试与多传输层解耦
+class ISentryBackend {
+public:
+    virtual ~ISentryBackend() = default;
+
+    virtual ServiceStatus GetStatus() = 0;
+    virtual bool ReloadConfig(const std::string& configPath, size_t& outProcessCount) = 0;
+    virtual std::vector<TrackedFileSummary> ListFiles(const std::string& prefix) = 0;
+    virtual std::vector<VersionEntry> ListVersions(const std::string& path,
+                                                   const std::string& branch) = 0;
+    virtual std::vector<std::string> ListBranches(const std::string& path) = 0;
+    virtual bool ReadVersionContent(const std::string& path,
+                                    int version,
+                                    const std::string& branch,
+                                    std::vector<uint8_t>& outData) = 0;
+    virtual bool ReadWorkingFile(const std::string& path,
+                                 std::vector<uint8_t>& outData) = 0;
+    virtual RestoreResult RestoreVersion(const std::string& path, int version) = 0;
+    virtual bool SwitchBranch(const std::string& path,
+                              const std::string& branch,
+                              int& outLatestVersion,
+                              std::string& outErr) = 0;
+    virtual bool DeleteBranch(const std::string& path, const std::string& branch) = 0;
+    virtual bool DeleteTrackedFile(const std::string& path) = 0;
+
+    // ── 自动噪声治理接口 ──
+    virtual std::vector<NoiseCandidate> ListNoiseCandidates() { return {}; }
+    virtual bool AcceptNoiseCandidate(const std::string&, bool, std::string&) { return false; }
+    virtual bool DismissNoiseCandidate(const std::string&, std::string&) { return false; }
+    virtual bool RevertAutoBlacklist(const std::string&) { return false; }
+
+    // ── 动态进程监控接口（供 DeepSeek Harness 等外部前端上报自身 PID） ──
+    virtual bool RegisterProcess(uint32_t /*pid*/,
+                                 const std::string& /*label*/,
+                                 bool /*includeChildren*/,
+                                 size_t& /*outMonitoredCount*/) { return false; }
+    virtual bool UnregisterProcess(uint32_t /*pid*/,
+                                   size_t& /*outMonitoredCount*/) { return false; }
+    virtual std::vector<uint32_t> ListMonitoredPids() { return GetStatus().monitoredPids; }
+};
+
+/// @brief 多前端统一业务门面，将全部 v1 RPC 方法注册到 RpcDispatcher
+class SentryService {
+public:
+    SentryService(ISentryBackend& backend, EventBus& eventBus);
+
+    void RegisterHandlers(RpcDispatcher& dispatcher);
+
+private:
+    RpcResponse HandleStatusGet(const RpcRequest& req);
+    RpcResponse HandleConfigReload(const RpcRequest& req);
+    RpcResponse HandleTreeList(const RpcRequest& req);
+    RpcResponse HandleVersionList(const RpcRequest& req);
+    RpcResponse HandleVersionShow(const RpcRequest& req);
+    RpcResponse HandleVersionDiff(const RpcRequest& req);
+    RpcResponse HandleVersionRestore(const RpcRequest& req);
+    RpcResponse HandleBranchSwitch(const RpcRequest& req);
+    RpcResponse HandleBranchDelete(const RpcRequest& req);
+    RpcResponse HandleFileDelete(const RpcRequest& req);
+    RpcResponse HandleNoiseList(const RpcRequest& req);
+    RpcResponse HandleNoiseAccept(const RpcRequest& req);
+    RpcResponse HandleNoiseDismiss(const RpcRequest& req);
+    RpcResponse HandleNoiseRevert(const RpcRequest& req);
+    RpcResponse HandleProcessAdd(const RpcRequest& req);
+    RpcResponse HandleProcessRemove(const RpcRequest& req);
+    RpcResponse HandleProcessList(const RpcRequest& req);
+
+    ISentryBackend& backend_;
+    EventBus& eventBus_;
+};
+
+} // namespace fssentry

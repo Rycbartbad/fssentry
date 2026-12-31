@@ -2,8 +2,8 @@
 /// @brief ETW 内核文件 I/O 监控捕获实现（简化版）
 /// @note 基于已验证的 ETW 监控代码，适配 fssentry 架构。
 
-#include "etw_capture.h"
-#include "process_tracker.h"
+#include "capture/etw_capture.h"
+#include "capture/process_tracker.h"
 
 #include <tdh.h>
 #include <sal.h>
@@ -16,6 +16,16 @@
 
 static const GUID kCustomSessionGuid = {
     0xE70D9E1C, 0x2E7B, 0x4F6F, {0x8A, 0x3C, 0x9A, 0x5B, 0x6C, 0x7D, 0x8E, 0x9F}
+};
+
+// NT Kernel Logger Process Provider: {3D6FA8D0-FE05-11D0-9DDA-00C04FD7BA7C}
+static const GUID kKernelProcessGuid = {
+    0x3D6FA8D0, 0xFE05, 0x11D0, {0x9D, 0xDA, 0x00, 0xC0, 0x4F, 0xD7, 0xBA, 0x7C}
+};
+
+// NT Kernel Logger FileIo Provider: {90CBDC39-4A3E-11D1-84F4-0000F80464E3}
+static const GUID kKernelFileIoGuid = {
+    0x90CBDC39, 0x4A3E, 0x11D1, {0x84, 0xF4, 0x00, 0x00, 0xF8, 0x04, 0x64, 0xE3}
 };
 
 #ifndef EVENT_TRACE_SYSTEM_LOGGER_MODE
@@ -218,20 +228,19 @@ bool EtwCapture::ResolvePathLazy(DWORD pid, uint64_t fileKey, uint64_t fileObj)
     }
 
     ULONG sz = 64 * 1024;
-    static std::vector<BYTE> buf;
-    if (buf.empty()) buf.resize(sz);
-    if (g_NtQSI(64, buf.data(), static_cast<ULONG>(buf.size()), &sz)) {
-        if (sz <= buf.size()) {
+    if (lazyQueryBuf_.empty()) lazyQueryBuf_.resize(sz);
+    if (g_NtQSI(64, lazyQueryBuf_.data(), static_cast<ULONG>(lazyQueryBuf_.size()), &sz)) {
+        if (sz <= lazyQueryBuf_.size()) {
             MarkFailed(); return false;
         }
-        buf.resize(sz);
-        if (g_NtQSI(64, buf.data(), static_cast<ULONG>(buf.size()), &sz)) {
+        lazyQueryBuf_.resize(sz);
+        if (g_NtQSI(64, lazyQueryBuf_.data(), static_cast<ULONG>(lazyQueryBuf_.size()), &sz)) {
             MarkFailed(); return false;
         }
     }
 
-    ULONG_PTR cnt = ((ULONG_PTR*)buf.data())[0];
-    auto ep = (HandleInfo*)((ULONG_PTR*)buf.data() + 2);
+    ULONG_PTR cnt = ((ULONG_PTR*)lazyQueryBuf_.data())[0];
+    auto ep = (HandleInfo*)((ULONG_PTR*)lazyQueryBuf_.data() + 2);
 
     HANDLE hTarget = nullptr;
     for (ULONG_PTR i = 0; i < cnt; i++) {
@@ -295,22 +304,51 @@ void EtwCapture::OnEvent(EVENT_RECORD* pEvent)
 {
     if (!pEvent) return;
 
-    DWORD pid = pEvent->EventHeader.ProcessId;
-    UCHAR op  = pEvent->EventHeader.EventDescriptor.Opcode;
+    int ps = (pEvent->EventHeader.Flags & EVENT_HEADER_FLAG_64_BIT_HEADER) ? 8 :
+             (pEvent->EventHeader.Flags & EVENT_HEADER_FLAG_32_BIT_HEADER) ? 4 :
+             sizeof(void*);
 
+    const GUID& providerId = pEvent->EventHeader.ProviderId;
+    UCHAR op  = pEvent->EventHeader.EventDescriptor.Opcode;
+    BYTE* data = (BYTE*)pEvent->UserData;
+    ULONG dlen = pEvent->UserDataLength;
+
+    // 实时处理内核进程生命周期事件：父进程受监控时立即继承追踪子进程树，退出时清理缓存
+    if (IsEqualGUID(providerId, kKernelProcessGuid)) {
+        if (!tracker_ || !data) return;
+        UCHAR ver = pEvent->EventHeader.EventDescriptor.Version;
+        // Process_TypeGroup1: Version >= 2 起始为 UniqueProcessKey (ps 字节)，随后 ProcessId(4) + ParentId(4)
+        ULONG pidOffset = (ver >= 2) ? static_cast<ULONG>(ps) : 0UL;
+        if (dlen < pidOffset + 8) return;
+
+        uint32_t targetPid = 0;
+        uint32_t parentPid = 0;
+        memcpy(&targetPid, data + pidOffset, 4);
+        memcpy(&parentPid, data + pidOffset + 4, 4);
+
+        if (op == EVENT_TRACE_TYPE_START || op == EVENT_TRACE_TYPE_DC_START) {
+            tracker_->OnProcessCreated(parentPid, targetPid);
+        } else if (op == EVENT_TRACE_TYPE_END) {
+            tracker_->OnProcessExited(targetPid);
+            AcquireSRWLockExclusive(&procCacheLock_);
+            procCache_.erase(targetPid);
+            ReleaseSRWLockExclusive(&procCacheLock_);
+        }
+        return;
+    }
+
+    if (!IsEqualGUID(providerId, kKernelFileIoGuid)) {
+        return;
+    }
+
+    DWORD pid = pEvent->EventHeader.ProcessId;
     if (pid == 0) return;
 
     if (tracker_ && !tracker_->IsMonitored(pid)) {
         return;
     }
 
-    int ps = (pEvent->EventHeader.Flags & EVENT_HEADER_FLAG_64_BIT_HEADER) ? 8 :
-             (pEvent->EventHeader.Flags & EVENT_HEADER_FLAG_32_BIT_HEADER) ? 4 :
-             sizeof(void*);
     static const int ttid_sz = 4;
-
-    BYTE* data = (BYTE*)pEvent->UserData;
-    ULONG dlen = pEvent->UserDataLength;
     uint64_t fObj = 0, fKey = 0;
     const wchar_t* resolved = nullptr;
 
@@ -415,17 +453,21 @@ void EtwCapture::OnEvent(EVENT_RECORD* pEvent)
 
     if (tracker_ && tracker_->IsPathBlacklisted(curPath)) return;
 
+    uint64_t fileSize = 0;
+    bool hasFileSize = false;
     {
-        DWORD attr = GetFileAttributesW(curPath);
-        if (attr != INVALID_FILE_ATTRIBUTES && (attr & FILE_ATTRIBUTE_DIRECTORY))
-            return;
+        WIN32_FILE_ATTRIBUTE_DATA fad = {};
+        if (GetFileAttributesExW(curPath, GetFileExInfoStandard, &fad)) {
+            if (fad.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+                return;
+            fileSize = (static_cast<uint64_t>(fad.nFileSizeHigh) << 32) | fad.nFileSizeLow;
+            hasFileSize = true;
+        }
     }
 
     if (eventCb_) {
         FILETIME ft;
-        SYSTEMTIME st;
-        GetLocalTime(&st);
-        SystemTimeToFileTime(&st, &ft);
+        GetSystemTimeAsFileTime(&ft);
         uint64_t eventTs = (static_cast<uint64_t>(ft.dwHighDateTime) << 32)
                          | ft.dwLowDateTime;
 
@@ -435,6 +477,8 @@ void EtwCapture::OnEvent(EVENT_RECORD* pEvent)
         info.opcode      = op;
         info.processName = pname;
         info.path        = curPath;
+        info.fileSize    = fileSize;
+        info.hasFileSize = hasFileSize;
         eventCb_(info);
     }
 }
@@ -458,7 +502,8 @@ bool EtwCapture::StartKernelSession()
         p->MaximumBuffers       = 32;
         p->LogFileMode          = EVENT_TRACE_REAL_TIME_MODE
                                 | EVENT_TRACE_SYSTEM_LOGGER_MODE;
-        p->EnableFlags          = 0x06000000;
+        // FileIo (0x06000000) + Process Start/End (EVENT_TRACE_FLAG_PROCESS = 0x00000001)
+        p->EnableFlags          = 0x06000000 | EVENT_TRACE_FLAG_PROCESS;
         p->LoggerNameOffset     = sizeof(EVENT_TRACE_PROPERTIES);
     };
     initProps();
@@ -492,9 +537,16 @@ void EtwCapture::StopKernelSession()
 
 void EtwCapture::CloseTraceHandle()
 {
-    if (traceHandle_ && traceHandle_ != INVALID_PROCESSTRACE_HANDLE) {
-        ::CloseTrace(traceHandle_);
-        traceHandle_ = 0;
+    TRACEHANDLE h = 0;
+    {
+        std::lock_guard<std::mutex> lock(traceHandleMutex_);
+        if (traceHandle_ && traceHandle_ != INVALID_PROCESSTRACE_HANDLE) {
+            h = traceHandle_;
+            traceHandle_ = 0;
+        }
+    }
+    if (h) {
+        ::CloseTrace(h);
     }
 }
 
@@ -518,14 +570,25 @@ DWORD EtwCapture::TraceThread()
     lf.IsKernelTrace        = TRUE;
     lf.Context              = this;
 
-    traceHandle_ = OpenTraceW(&lf);
-    if (traceHandle_ == INVALID_PROCESSTRACE_HANDLE) {
+    TRACEHANDLE hTrace = OpenTraceW(&lf);
+    if (hTrace == INVALID_PROCESSTRACE_HANDLE) {
         StopKernelSession();
+        running_ = false;
         return 1;
     }
+    {
+        std::lock_guard<std::mutex> lock(traceHandleMutex_);
+        traceHandle_ = hTrace;
+    }
 
-    ProcessTrace(&traceHandle_, 1, nullptr, 0);
+    ProcessTrace(&hTrace, 1, nullptr, 0);
 
+    {
+        std::lock_guard<std::mutex> lock(traceHandleMutex_);
+        if (traceHandle_ == hTrace) {
+            traceHandle_ = 0;
+        }
+    }
     running_ = false;
     return 0;
 }
@@ -601,7 +664,15 @@ DWORD EtwCapture::DiscoveryThread()
             break;  // 收到停止信号
         }
         if (tracker_) {
-            auto newPids = tracker_->DiscoverRunningProcesses();
+            std::set<DWORD> removedPids;
+            auto newPids = tracker_->DiscoverRunningProcesses(&removedPids);
+            if (!removedPids.empty()) {
+                AcquireSRWLockExclusive(&procCacheLock_);
+                for (DWORD pid : removedPids) {
+                    procCache_.erase(pid);
+                }
+                ReleaseSRWLockExclusive(&procCacheLock_);
+            }
             if (!newPids.empty()) {
                 for (DWORD pid : newPids) {
                     {

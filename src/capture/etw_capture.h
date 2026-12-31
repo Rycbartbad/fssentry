@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <functional>
+#include <mutex>
 #include <set>
 #include <string>
 #include <unordered_map>
@@ -16,101 +17,36 @@
 #include <evntrace.h>
 #include <evntcons.h>
 
+#include "capture/lru_cache.h"
+
 namespace fssentry {
 
 class ProcessTracker;
 
 struct EventInfo {
-    uint64_t    timestamp;
-    uint32_t    pid;
-    uint8_t     opcode;
+    uint64_t    timestamp = 0;
+    uint32_t    pid = 0;
+    uint8_t     opcode = 0;
     std::wstring processName;
     std::wstring path;
     std::string  opName;
+    uint64_t    fileSize = 0;
+    bool        hasFileSize = false;
 };
+
+inline const char* OpName(uint8_t op) {
+    switch (op) {
+        case 0:  return "Nm";   case 32: return "FC";   case 35: return "FD";
+        case 64: return "Crt";  case 65: return "Cln";  case 66: return "Cls";
+        case 67: return "Rd";   case 68: return "Wr";   case 69: return "Set";
+        case 70: return "Del";  case 71: return "Ren";  case 72: return "DE";
+        case 73: return "Fl";   case 74: return "QI";   case 75: return "FSC";
+        case 76: return "Op";   case 77: return "DN";
+        default: return "?";
+    }
+}
 
 using EventCallback = std::function<void(const EventInfo&)>;
-
-template<typename K, typename V, size_t MaxSize = 32768>
-class LRUCache {
-    struct Node {
-        K key;
-        V value;
-        Node* prev;
-        Node* next;
-    };
-
-public:
-    LRUCache() : size_(0) { head_.prev = head_.next = &head_; }
-
-    ~LRUCache() { Clear(); }
-
-    LRUCache(const LRUCache&) = delete;
-    LRUCache& operator=(const LRUCache&) = delete;
-
-    void Put(K key, V value) {
-        Node* existing = Find(key);
-        if (existing) {
-            existing->value = value;
-            Detach(existing);
-            AttachFront(existing);
-            return;
-        }
-        if (size_ >= MaxSize) {
-            Node* lru = head_.prev;
-            Detach(lru);
-            delete lru;
-            --size_;
-        }
-        Node* n = new Node{key, value, nullptr, nullptr};
-        AttachFront(n);
-        ++size_;
-    }
-
-    const V* Get(const K& key) {
-        Node* n = Find(key);
-        if (!n) return nullptr;
-        Detach(n);
-        AttachFront(n);
-        return &n->value;
-    }
-
-    void Clear() {
-        Node* n = head_.next;
-        while (n != &head_) {
-            Node* next = n->next;
-            delete n;
-            n = next;
-        }
-        head_.prev = head_.next = &head_;
-        size_ = 0;
-    }
-
-private:
-    Node* Find(const K& key) {
-        Node* n = head_.next;
-        while (n != &head_) {
-            if (n->key == key) return n;
-            n = n->next;
-        }
-        return nullptr;
-    }
-
-    void Detach(Node* n) {
-        n->prev->next = n->next;
-        n->next->prev = n->prev;
-    }
-
-    void AttachFront(Node* n) {
-        n->next = head_.next;
-        n->prev = &head_;
-        head_.next->prev = n;
-        head_.next = n;
-    }
-
-    Node head_;
-    size_t size_;
-};
 
 class EtwCapture {
 public:
@@ -159,9 +95,11 @@ private:
     SRWLOCK procCacheLock_{SRWLOCK_INIT};
 
     std::set<uint64_t> lazyTried_;
+    std::vector<BYTE> lazyQueryBuf_;
     SRWLOCK lazyLock_{SRWLOCK_INIT};
 
     TRACEHANDLE sessionHandle_{0};
+    std::mutex traceHandleMutex_;
     TRACEHANDLE traceHandle_{0};
     HANDLE traceThread_{nullptr};
     HANDLE discoveryThread_{nullptr};
