@@ -415,7 +415,7 @@ test('Cordis apply mounts directly onto DSH host webServer at /__fssentry via ef
   }
 });
 
-test('DSH browser client bundle (./client) registers conversation.view, settings.section & plugins.bundle.config slots', () => {
+test('DSH browser client bundle (./client) registers left sidebar.panellist + full-width main page + lightweight plugins.bundle.config', () => {
   const clientCode = fs.readFileSync(
     path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../web/dsh-client.js'),
     'utf8',
@@ -453,7 +453,19 @@ test('DSH browser client bundle (./client) registers conversation.view, settings
   assert.deepEqual(Array.from(exported.inject), ['slots']);
   const injectedSlots = [];
   const registeredSlots = [];
+  let selectedPanel = null;
   const fakeClientCtx = {
+    inject(deps, cb) {
+      if (deps.includes('layout')) {
+        cb({
+          layout: {
+            selectPanel(id) {
+              selectedPanel = id;
+            },
+          },
+        });
+      }
+    },
     slots: {
       inject(slotName, fn) {
         injectedSlots.push(slotName);
@@ -467,13 +479,19 @@ test('DSH browser client bundle (./client) registers conversation.view, settings
   };
   exported.apply(fakeClientCtx);
 
-  assert.deepEqual(injectedSlots, ['conversation.view', 'settings.section', 'plugins.bundle.config']);
-  assert.equal(registeredSlots.length, 3);
-  assert.equal(registeredSlots[0].meta.label(), '文件快照');
+  assert.deepEqual(injectedSlots, ['main', 'sidebar.panellist', 'plugins.bundle.config', 'conversation.view']);
+  assert.equal(registeredSlots.length, 4);
+  assert.equal(registeredSlots[0].meta.key, 'fssentry');
+  assert.equal(registeredSlots[1].meta.id, 'fssentry');
   assert.equal(registeredSlots[1].meta.label(), '文件快照');
   assert.equal(registeredSlots[2].meta.key, 'dsh-plugin-fssentry');
+  assert.equal(registeredSlots[3].meta.label(), '文件快照');
 
-  // 验证每个槽位组件渲染的是 100% 纯原生 React UI 树（不含任何 iframe）
+  // 校验左侧导航图标为纯 SVG
+  const iconEl = registeredSlots[1].component({ size: 16 });
+  assert.equal(iconEl.type, 'svg');
+  assert.equal(iconEl.props.width, 16);
+
   const collectNodes = (node, acc = []) => {
     if (node == null || typeof node === 'boolean') return acc;
     if (Array.isArray(node)) {
@@ -487,18 +505,28 @@ test('DSH browser client bundle (./client) registers conversation.view, settings
     return acc;
   };
 
-  for (const slot of registeredSlots) {
+  // 验证全屏主页面与对话视图渲染 100% 纯原生 React 树且无 iframe
+  for (const slot of [registeredSlots[0], registeredSlots[3]]) {
     const el = slot.component();
     assert.equal(el.type, 'div');
     assert.equal(el.props.className, 'fss-root');
     const nodes = collectNodes(el);
-    const iframes = nodes.filter((n) => typeof n === 'object' && n.type === 'iframe');
-    assert.equal(iframes.length, 0, 'DSH native UI must not render any <iframe>');
+    assert.equal(nodes.filter((n) => typeof n === 'object' && n.type === 'iframe').length, 0);
     const strings = nodes.filter((n) => typeof n === 'string');
     assert.ok(strings.includes('文件快照'));
     assert.ok(strings.includes('噪声治理'));
     assert.ok(strings.includes('实时事件与进程'));
   }
+
+  // 验证插件配置页为轻量摘要卡片，且点击「打开全屏快照控制台 →」能调用 layout.selectPanel('fssentry')
+  const cfgEl = registeredSlots[2].component();
+  const cfgNodes = collectNodes(cfgEl);
+  const openBtn = cfgNodes.find(
+    (n) => typeof n === 'object' && n.type === 'button' && n.children?.includes('打开全屏快照控制台 →'),
+  );
+  assert.ok(openBtn, 'Plugin config card should provide a 1-click button to open the full-screen panel');
+  openBtn.props.onClick();
+  assert.equal(selectedPanel, 'fssentry');
 });
 
 test('startStandaloneWebServer serves DSH-styled CSS (--dsw-alias-*) and handles restore POST cleanly', async () => {

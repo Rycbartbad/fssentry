@@ -29,22 +29,22 @@ Start-Service fssentryd
 
 ```powershell
 # DeepSeek Harness 桌面端（推荐）
-dsh plugin --profile desktop add "github:Rycbartbad/fssentry#v0.7.1"
+dsh plugin --profile desktop add "github:Rycbartbad/fssentry#v0.7.2"
 
 # 或 Web 端 profile
-dsh plugin --profile web add "github:Rycbartbad/fssentry#v0.7.1"
+dsh plugin --profile web add "github:Rycbartbad/fssentry#v0.7.2"
 
 # 或本地开发直连安装
 dsh plugin --profile desktop add "link:D:\Antigravity Workspace\fssentry\clients\dsh-plugin"
 ```
 
-### 3. 在 DSH 桌面端进入原生可视化界面（零 iframe、无需打开浏览器）
+### 3. 在 DSH 桌面端一键进入全宽可视化界面（零 iframe、无需打开浏览器）
 
-安装并重启 DSH 桌面端后，`./client` 会将**纯原生 React 界面**直接渲染到 DSH 桌面端 DOM 树中（原生继承宿主 `--dsw-alias-*` 主题令牌、字体与浅/深色模式，不使用 `<iframe>`，无需打开外部浏览器），提供 3 个原生入口：
-1. **对话页顶部 Tab**：在任意对话窗口顶部直接点击 **「文件快照」**（`conversation.view`）；
-2. **设置页左侧栏**：打开 **设置 → 文件快照**（`settings.section`）；
-3. **插件详情页**：打开 **设置 → 插件 → `dsh-plugin-fssentry`**（`plugins.bundle.config`）；
-- 后端数据接口与 SSE 实时事件流同源挂载在 DSH 宿主 `webServer` 的 **`/__fssentry/api/*`**（仅在独立 CLI 模式下才启用可选的 `http://127.0.0.1:47291` 备用页面）。
+安装并重启 DSH 桌面端后，`./client` 会在 DSH 桌面端左侧导航栏直接注册**一级入口**（与「插件」「自动化任务」平级）：
+1. **左侧导航栏一键进入**：直接点击左侧导航栏 **「文件快照」**（`sidebar.panellist` + `main`），展开 100% 全宽三栏控制台（文件列表 + 版本/分支时间线 + 宽屏行级 Diff / 原文预览），首次打开自动选中首个文件；
+2. **插件设置卡片**：在 **插件 → `dsh-plugin-fssentry` → 设置** 中仅显示轻量状态摘要与 **「打开全屏快照控制台 →」** 快捷跳转按钮，不再在窄栏里硬塞复杂界面；
+3. **对话内按需查看**：也支持在会话内通过 `conversation.view` 切换查看。
+- 后端数据接口与 SSE 实时事件流同源挂载在 DSH 宿主 `webServer` 的 **`/__fssentry/api/*`**。
 
 可视化控制台提供三大模块：
 1. **快照与对比**：左侧搜索已追踪文件 → 中间查看版本时间线与分支（支持切换/删除分支）→ 右侧行级高亮 Diff / 原文预览 / 一键恢复到任意历史版本；

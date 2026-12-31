@@ -1,7 +1,9 @@
 /**
  * @file dsh-client.js
- * @description DeepSeek Harness 桌面端原生 React UI 插件（零 iframe、无需打开外部浏览器）
- *              直接渲染在 DSH 桌面端 React DOM 树内，原生继承宿主 --dsw-alias-* 主题令牌、字体与浅/深色模式。
+ * @description DeepSeek Harness 桌面端原生 React UI 插件（零 iframe、无需外部浏览器）
+ *              - 左侧导航栏一级入口（sidebar.panellist + main）：一键进入全宽「文件快照」主页面，与「插件」「自动化任务」平级
+ *              - 插件设置卡片（plugins.bundle.config）：轻量状态摘要 + 一键跳转全宽控制台按钮（不再在窄卡片里硬塞三栏视图）
+ *              - 对话视图入口（conversation.view）：会话内按需全宽查看快照
  */
 window.__ModuleLoader__.load({
   id: "dsh-plugin-fssentry",
@@ -11,24 +13,27 @@ window.__ModuleLoader__.load({
     var React = require("react");
     var h = React.createElement;
 
-    var STYLE_ATTR = "data-fssentry-native-ui";
+    var PANEL_ID = "fssentry";
+    var STYLE_ATTR = "data-fssentry-native-ui-v2";
     var NATIVE_CSS = [
-      ".fss-root{--fss-bg:var(--dsw-alias-bg-base,var(--bg-base,transparent));--fss-sidebar:var(--dsw-alias-bg-sidebar,rgba(127,127,127,0.04));--fss-subtle:var(--dsw-alias-bg-subtle,rgba(127,127,127,0.08));--fss-hover:var(--dsw-alias-bg-hover,rgba(127,127,127,0.12));--fss-active:var(--dsw-alias-bg-selected,rgba(77,107,254,0.11));--fss-border:var(--dsw-alias-border-l1,rgba(127,127,127,0.2));--fss-border-strong:var(--dsw-alias-border-l2,rgba(127,127,127,0.32));--fss-text:var(--dsw-alias-text-primary,inherit);--fss-muted:var(--dsw-alias-text-secondary,rgba(127,127,127,0.85));--fss-brand:var(--dsw-alias-brand-primary,#4d6bfe);--fss-green:#16a34a;--fss-green-bg:rgba(22,163,74,0.13);--fss-red:#dc2626;--fss-red-bg:rgba(220,38,38,0.12);--fss-amber:#d97706;--fss-amber-bg:rgba(217,119,6,0.14);display:flex;flex-direction:column;width:100%;height:100%;min-height:0;color:var(--fss-text);background:var(--fss-bg);font-family:inherit;font-size:13px;box-sizing:border-box;}",
+      ".fss-root{--fss-bg:var(--dsw-alias-bg-base,var(--bg-base,transparent));--fss-sidebar:var(--dsw-alias-bg-sidebar,rgba(127,127,127,0.035));--fss-subtle:var(--dsw-alias-bg-subtle,rgba(127,127,127,0.07));--fss-hover:var(--dsw-alias-bg-hover,rgba(127,127,127,0.11));--fss-active:var(--dsw-alias-bg-selected,rgba(77,107,254,0.10));--fss-border:var(--dsw-alias-border-l1,rgba(127,127,127,0.18));--fss-border-strong:var(--dsw-alias-border-l2,rgba(127,127,127,0.30));--fss-text:var(--dsw-alias-text-primary,var(--dsw-alias-label-primary,inherit));--fss-muted:var(--dsw-alias-text-secondary,var(--dsw-alias-label-secondary,rgba(127,127,127,0.85)));--fss-brand:var(--dsw-alias-brand-primary,#4d6bfe);--fss-green:#16a34a;--fss-green-bg:rgba(22,163,74,0.12);--fss-red:#dc2626;--fss-red-bg:rgba(220,38,38,0.11);--fss-amber:#d97706;--fss-amber-bg:rgba(217,119,6,0.13);display:flex;flex-direction:column;width:100%;height:100%;min-height:0;min-width:0;color:var(--fss-text);background:var(--fss-bg);font-family:inherit;font-size:13px;box-sizing:border-box;}",
       ".fss-root *{box-sizing:border-box;}",
-      ".fss-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-bottom:1px solid var(--fss-border);flex-wrap:wrap;flex-shrink:0;}",
+      ".fss-page-head{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 22px;border-bottom:1px solid var(--fss-border);flex-wrap:wrap;flex-shrink:0;}",
+      ".fss-head-left{display:flex;align-items:center;gap:14px;flex-wrap:wrap;min-width:0;}",
+      ".fss-title{margin:0;font-size:16px;font-weight:600;letter-spacing:-0.01em;}",
       ".fss-seg{display:inline-flex;background:var(--fss-subtle);padding:3px;border-radius:10px;gap:2px;}",
-      ".fss-seg-btn{border:none;background:transparent;color:var(--fss-muted);padding:5px 12px;border-radius:8px;font:inherit;font-size:12.5px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:background .14s,color .14s;}",
+      ".fss-seg-btn{border:none;background:transparent;color:var(--fss-muted);padding:5px 12px;border-radius:8px;font:inherit;font-size:12.5px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:background .14s,color .14s;white-space:nowrap;}",
       ".fss-seg-btn:hover{color:var(--fss-text);}",
-      ".fss-seg-btn.active{background:var(--fss-bg);color:var(--fss-text);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,0.08);}",
+      ".fss-seg-btn.active{background:var(--fss-bg);color:var(--fss-text);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,0.07);}",
       ".fss-badge{font-size:11px;padding:1px 6px;border-radius:999px;background:var(--fss-subtle);color:var(--fss-muted);font-weight:600;}",
       ".fss-badge.warn{background:var(--fss-amber-bg);color:var(--fss-amber);}",
       ".fss-badge.live{background:var(--fss-green-bg);color:var(--fss-green);}",
       ".fss-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}",
-      ".fss-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:12px;background:var(--fss-subtle);color:var(--fss-muted);}",
+      ".fss-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:12px;background:var(--fss-subtle);color:var(--fss-muted);white-space:nowrap;}",
       ".fss-pill.online{background:var(--fss-green-bg);color:var(--fss-green);}",
       ".fss-pill.offline{background:var(--fss-red-bg);color:var(--fss-red);}",
-      ".fss-dot{width:7px;height:7px;border-radius:50%;background:currentColor;}",
-      ".fss-btn{border:1px solid var(--fss-border);background:transparent;color:var(--fss-text);padding:5px 11px;border-radius:8px;font:inherit;font-size:12px;font-weight:500;cursor:pointer;transition:background .14s,border-color .14s;}",
+      ".fss-dot{width:7px;height:7px;border-radius:50%;background:currentColor;flex-shrink:0;}",
+      ".fss-btn{border:1px solid var(--fss-border);background:transparent;color:var(--fss-text);padding:6px 12px;border-radius:8px;font:inherit;font-size:12.5px;font-weight:500;cursor:pointer;transition:background .14s,border-color .14s;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;}",
       ".fss-btn:hover:not(:disabled){background:var(--fss-hover);border-color:var(--fss-border-strong);}",
       ".fss-btn:disabled{opacity:.42;cursor:not-allowed;}",
       ".fss-btn.sm{padding:3px 8px;font-size:11.5px;}",
@@ -39,58 +44,65 @@ window.__ModuleLoader__.load({
       ".fss-btn.warn{background:var(--fss-amber-bg);border-color:transparent;color:var(--fss-amber);}",
       ".fss-btn.danger{background:transparent;border-color:transparent;color:var(--fss-red);}",
       ".fss-btn.danger:hover:not(:disabled){background:var(--fss-red-bg);}",
-      ".fss-input,.fss-select{background:var(--fss-subtle);color:var(--fss-text);border:1px solid transparent;border-radius:8px;padding:6px 10px;font:inherit;font-size:12px;outline:none;}",
+      ".fss-input,.fss-select{background:var(--fss-subtle);color:var(--fss-text);border:1px solid transparent;border-radius:8px;padding:7px 11px;font:inherit;font-size:12.5px;outline:none;min-width:0;}",
       ".fss-input:focus,.fss-select:focus{border-color:var(--fss-brand);background:var(--fss-bg);}",
-      ".fss-notice{padding:8px 14px;font-size:12px;border-bottom:1px solid var(--fss-border);display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--fss-subtle);}",
+      ".fss-notice{padding:9px 22px;font-size:12.5px;border-bottom:1px solid var(--fss-border);display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--fss-subtle);flex-shrink:0;}",
       ".fss-notice.ok{background:var(--fss-green-bg);color:var(--fss-green);}",
       ".fss-notice.err{background:var(--fss-red-bg);color:var(--fss-red);}",
       ".fss-notice.warn{background:var(--fss-amber-bg);color:var(--fss-amber);}",
-      ".fss-body{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;}",
-      ".fss-grid{display:grid;grid-template-columns:240px 210px 1fr;flex:1;min-height:0;overflow:hidden;}",
-      ".fss-grid.compact{grid-template-columns:1fr;grid-template-rows:170px 150px 1fr;}",
-      ".fss-col{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--fss-border);overflow:hidden;}",
+      ".fss-body{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column;overflow:hidden;}",
+      ".fss-grid{display:grid;grid-template-columns:280px 230px minmax(0,1fr);flex:1;min-height:0;min-width:0;overflow:hidden;}",
+      "@media (max-width:960px){.fss-grid{grid-template-columns:220px 180px minmax(0,1fr);}}",
+      "@media (max-width:720px){.fss-grid{grid-template-columns:1fr;grid-template-rows:200px 170px minmax(0,1fr);}}",
+      ".fss-col{display:flex;flex-direction:column;min-height:0;min-width:0;border-right:1px solid var(--fss-border);overflow:hidden;}",
       ".fss-col:last-child{border-right:none;}",
-      ".fss-grid.compact .fss-col{border-right:none;border-bottom:1px solid var(--fss-border);}",
-      ".fss-col-head{padding:10px;border-bottom:1px solid var(--fss-border);flex-shrink:0;display:flex;flex-direction:column;gap:4px;}",
-      ".fss-scroll{flex:1;min-height:0;overflow-y:auto;padding:8px;}",
-      ".fss-item{padding:7px 10px;border-radius:9px;cursor:pointer;margin-bottom:2px;transition:background .12s;}",
+      ".fss-col-head{padding:12px 14px;border-bottom:1px solid var(--fss-border);flex-shrink:0;display:flex;flex-direction:column;gap:6px;background:var(--fss-sidebar);}",
+      ".fss-scroll{flex:1;min-height:0;overflow-y:auto;padding:10px;}",
+      ".fss-item{padding:9px 11px;border-radius:10px;cursor:pointer;margin-bottom:3px;transition:background .12s;}",
       ".fss-item:hover{background:var(--fss-hover);}",
       ".fss-item.active{background:var(--fss-active);}",
       ".fss-item.active .fss-item-title{color:var(--fss-brand);}",
-      ".fss-item-top{display:flex;justify-content:space-between;align-items:center;gap:6px;}",
-      ".fss-item-title{font-weight:600;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
-      ".fss-item-sub{font-size:11px;color:var(--fss-muted);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px;}",
-      ".fss-ver-item{position:relative;padding:7px 10px 7px 22px;border-radius:9px;cursor:pointer;margin-bottom:2px;}",
+      ".fss-item-top{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0;}",
+      ".fss-item-title{font-weight:500;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
+      ".fss-item-sub{font-size:11.5px;color:var(--fss-muted);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:3px;}",
+      ".fss-ver-item{position:relative;padding:9px 11px 9px 24px;border-radius:10px;cursor:pointer;margin-bottom:3px;transition:background .12s;}",
       ".fss-ver-item:hover{background:var(--fss-hover);}",
       ".fss-ver-item.active{background:var(--fss-active);}",
-      ".fss-ver-item::before{content:'';position:absolute;left:9px;top:13px;width:6px;height:6px;border-radius:50%;background:var(--fss-border-strong);}",
+      ".fss-ver-item::before{content:'';position:absolute;left:10px;top:15px;width:7px;height:7px;border-radius:50%;background:var(--fss-border-strong);}",
       ".fss-ver-item.active::before{background:var(--fss-brand);}",
-      ".fss-branch-box{padding:8px 10px;border-bottom:1px solid var(--fss-border);background:var(--fss-sidebar);flex-shrink:0;}",
-      ".fss-branch-row{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 7px;border-radius:7px;font-size:11.5px;margin-bottom:2px;}",
-      ".fss-branch-row.active{background:var(--fss-active);color:var(--fss-brand);}",
-      ".fss-viewer-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid var(--fss-border);flex-shrink:0;}",
-      ".fss-viewer-body{flex:1;min-height:0;overflow:auto;padding:12px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;line-height:1.6;}",
-      ".fss-hunk{border:1px solid var(--fss-border);border-radius:10px;overflow:hidden;margin-bottom:10px;}",
-      ".fss-hunk-head{padding:5px 10px;background:var(--fss-active);color:var(--fss-brand);font-size:11.5px;border-bottom:1px solid var(--fss-border);}",
+      ".fss-branch-box{padding:10px 12px;border-bottom:1px solid var(--fss-border);background:var(--fss-sidebar);flex-shrink:0;}",
+      ".fss-branch-row{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 8px;border-radius:8px;font-size:12px;margin-bottom:2px;}",
+      ".fss-branch-row.active{background:var(--fss-active);color:var(--fss-brand);font-weight:500;}",
+      ".fss-viewer-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--fss-border);flex-shrink:0;background:var(--fss-sidebar);}",
+      ".fss-viewer-body{flex:1;min-height:0;min-width:0;overflow:auto;padding:16px 20px;font-family:'Cascadia Code',ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12.5px;line-height:1.65;}",
+      ".fss-hunk{border:1px solid var(--fss-border);border-radius:10px;overflow:hidden;margin-bottom:14px;background:var(--fss-bg);}",
+      ".fss-hunk-head{padding:6px 12px;background:var(--fss-active);color:var(--fss-brand);font-size:12px;border-bottom:1px solid var(--fss-border);font-weight:500;}",
+      ".fss-hunk-scroll{overflow-x:auto;}",
       ".fss-diff-tbl{width:100%;border-collapse:collapse;}",
-      ".fss-diff-tbl td{padding:1px 8px;vertical-align:top;white-space:pre-wrap;word-break:break-all;}",
-      ".fss-diff-tbl td.ln{width:40px;text-align:right;color:var(--fss-muted);border-right:1px solid var(--fss-border);user-select:none;}",
-      ".fss-diff-tbl td.op{width:18px;text-align:center;font-weight:700;user-select:none;}",
+      ".fss-diff-tbl td{padding:2px 10px;vertical-align:top;white-space:pre;}",
+      ".fss-diff-tbl td.ln{width:46px;min-width:46px;text-align:right;color:var(--fss-muted);border-right:1px solid var(--fss-border);user-select:none;opacity:.75;}",
+      ".fss-diff-tbl td.op{width:22px;min-width:22px;text-align:center;font-weight:700;user-select:none;}",
       ".fss-diff-add{background:var(--fss-green-bg);}",
       ".fss-diff-add td.op{color:var(--fss-green);}",
       ".fss-diff-rem{background:var(--fss-red-bg);}",
       ".fss-diff-rem td.op{color:var(--fss-red);}",
-      ".fss-pre{margin:0;white-space:pre-wrap;word-break:break-word;background:var(--fss-sidebar);border:1px solid var(--fss-border);border-radius:10px;padding:12px;}",
-      ".fss-card{border:1px solid var(--fss-border);border-radius:12px;padding:12px 14px;margin-bottom:10px;background:var(--fss-sidebar);}",
+      ".fss-pre{margin:0;white-space:pre;overflow-x:auto;background:var(--fss-sidebar);border:1px solid var(--fss-border);border-radius:10px;padding:14px 16px;}",
+      ".fss-page-pad{padding:16px 22px;overflow-y:auto;flex:1;min-height:0;}",
+      ".fss-card{border:1px solid var(--fss-border);border-radius:12px;padding:14px 16px;margin-bottom:12px;background:var(--fss-sidebar);}",
       ".fss-reasons{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;}",
-      ".fss-tag{font-size:11px;padding:2px 7px;border-radius:6px;background:var(--fss-subtle);color:var(--fss-muted);}",
+      ".fss-tag{font-size:11.5px;padding:2px 8px;border-radius:6px;background:var(--fss-subtle);color:var(--fss-muted);}",
       ".fss-tag.pos{background:var(--fss-amber-bg);color:var(--fss-amber);}",
       ".fss-tag.neg{background:var(--fss-green-bg);color:var(--fss-green);}",
-      ".fss-ev-row{display:grid;grid-template-columns:72px 124px 1fr;gap:8px;padding:6px 8px;border-radius:7px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;align-items:center;}",
+      ".fss-ev-row{display:grid;grid-template-columns:76px 140px minmax(0,1fr);gap:10px;padding:7px 10px;border-radius:8px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;align-items:center;}",
       ".fss-ev-row.click{cursor:pointer;}",
       ".fss-ev-row:hover{background:var(--fss-hover);}",
-      ".fss-empty{padding:32px 16px;text-align:center;color:var(--fss-muted);font-family:inherit;}",
-      ".fss-pid-chip{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:999px;background:var(--fss-subtle);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;}"
+      ".fss-empty{padding:40px 20px;text-align:center;color:var(--fss-muted);font-family:inherit;font-size:13px;}",
+      ".fss-pid-chip{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:999px;background:var(--fss-subtle);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;}",
+      ".fss-cfg-card{border:1px solid var(--fss-border);border-radius:12px;padding:16px 18px;background:var(--fss-sidebar);display:flex;flex-direction:column;gap:14px;}",
+      ".fss-cfg-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;}",
+      ".fss-cfg-stat{background:var(--fss-bg);border:1px solid var(--fss-border);border-radius:10px;padding:10px 12px;}",
+      ".fss-cfg-val{font-size:18px;font-weight:600;margin-top:4px;font-variant-numeric:tabular-nums;}",
+      ".fss-cfg-lbl{font-size:11.5px;color:var(--fss-muted);}"
     ].join("\n");
 
     function ensureNativeStyles() {
@@ -153,9 +165,171 @@ window.__ModuleLoader__.load({
       });
     }
 
-    function createNativeFssentryView(opts) {
-      var compact = Boolean(opts && opts.compact);
-      var fixedHeight = (opts && opts.height) || "";
+    /** 左侧导航栏图标（与「插件」「自动化任务」线性风格一致） */
+    function FssentrySidebarIcon(props) {
+      var size = (props && props.size) || 16;
+      return h(
+        "svg",
+        {
+          width: size,
+          height: size,
+          viewBox: "0 0 20 20",
+          fill: "none",
+          stroke: "currentColor",
+          strokeWidth: "1.6",
+          strokeLinecap: "round",
+          strokeLinejoin: "round",
+          "aria-hidden": "true"
+        },
+        h("path", { d: "M4 5.5A2.5 2.5 0 0 1 6.5 3h5.17a2 2 0 0 1 1.41.59l2.33 2.33a2 2 0 0 1 .59 1.41V14.5A2.5 2.5 0 0 1 13.5 17h-7A2.5 2.5 0 0 1 4 14.5v-9Z" }),
+        h("path", { d: "M10 7.5v3l2 1.2" })
+      );
+    }
+
+    /** 轻量插件配置卡片（用于 插件 -> dsh-plugin-fssentry -> 设置，避免窄栏拥挤） */
+    function createPluginConfigCard(getLayout) {
+      return function FssentryPluginConfigCard() {
+        var st = React.useState({ online: null, status: null, files: 0, noise: 0, error: "" });
+        var state = st[0], setState = st[1];
+        var msgSt = React.useState(null);
+        var msg = msgSt[0], setMsg = msgSt[1];
+
+        var refresh = React.useCallback(function () {
+          Promise.all([
+            apiGet("/api/status"),
+            apiGet("/api/files").catch(function () { return { files: [] }; }),
+            apiGet("/api/noise").catch(function () { return { candidates: [] }; })
+          ])
+            .then(function (arr) {
+              var suggest = (arr[2].candidates || []).filter(function (c) {
+                return c.decision === "suggest";
+              }).length;
+              setState({
+                online: true,
+                status: arr[0],
+                files: (arr[1].files || []).length,
+                noise: suggest,
+                error: ""
+              });
+            })
+            .catch(function (err) {
+              setState({ online: false, status: null, files: 0, noise: 0, error: err.message });
+            });
+        }, []);
+
+        React.useEffect(function () {
+          ensureNativeStyles();
+          refresh();
+        }, [refresh]);
+
+        var layout = getLayout();
+        var pids = (state.status && state.status.monitored_pids) || [];
+
+        return h(
+          "div",
+          { className: "fss-root", style: { height: "auto" } },
+          h(
+            "div",
+            { className: "fss-cfg-card" },
+            h(
+              "div",
+              { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" } },
+              h(
+                "div",
+                { style: { display: "flex", alignItems: "center", gap: 10 } },
+                h("strong", { style: { fontSize: 14 } }, "文件快照守护进程"),
+                h(
+                  "span",
+                  { className: "fss-pill " + (state.online === true ? "online" : state.online === false ? "offline" : "") },
+                  h("span", { className: "fss-dot" }),
+                  state.online === true ? "fssentryd 运行中" : state.online === false ? "未连接" : "连接中…"
+                )
+              ),
+              h(
+                "div",
+                { className: "fss-actions" },
+                layout
+                  ? h(
+                      "button",
+                      {
+                        type: "button",
+                        className: "fss-btn brand",
+                        onClick: function () {
+                          try {
+                            layout.selectPanel(PANEL_ID);
+                          } catch (err) {
+                            setMsg({ kind: "err", text: "跳转失败: " + err.message });
+                          }
+                        }
+                      },
+                      "打开全屏快照控制台 →"
+                    )
+                  : null,
+                h(
+                  "button",
+                  {
+                    type: "button",
+                    className: "fss-btn soft",
+                    onClick: function () {
+                      apiPost("/api/config/reload", {})
+                        .then(function (r) {
+                          setMsg({ kind: "ok", text: "配置已热重载（白名单 " + r.process_count + " 项）" });
+                          refresh();
+                        })
+                        .catch(function (e) { setMsg({ kind: "err", text: "重载失败: " + e.message }); });
+                    }
+                  },
+                  "重载配置"
+                )
+              )
+            ),
+            msg
+              ? h(
+                  "div",
+                  { className: "fss-notice " + msg.kind, style: { borderRadius: 8, border: "none", padding: "7px 12px" } },
+                  h("span", null, msg.text),
+                  h("button", { type: "button", className: "fss-btn sm", onClick: function () { setMsg(null); } }, "关闭")
+                )
+              : null,
+            h(
+              "div",
+              { className: "fss-cfg-grid" },
+              h(
+                "div",
+                { className: "fss-cfg-stat" },
+                h("div", { className: "fss-cfg-lbl" }, "已追踪文件"),
+                h("div", { className: "fss-cfg-val" }, String(state.files))
+              ),
+              h(
+                "div",
+                { className: "fss-cfg-stat" },
+                h("div", { className: "fss-cfg-lbl" }, "监控进程 PID"),
+                h("div", { className: "fss-cfg-val" }, String(pids.length))
+              ),
+              h(
+                "div",
+                { className: "fss-cfg-stat" },
+                h("div", { className: "fss-cfg-lbl" }, "待审批噪声"),
+                h("div", { className: "fss-cfg-val" }, String(state.noise))
+              )
+            ),
+            h(
+              "div",
+              { style: { fontSize: 12, color: "var(--fss-muted)", lineHeight: 1.6 } },
+              state.status
+                ? "快照仓库: " + state.status.repo_path + " · 可直接点击左侧导航栏「文件快照」一键进入全宽控制台。"
+                : state.error
+                  ? "错误: " + state.error
+                  : "可直接点击左侧导航栏「文件快照」一键进入全宽控制台。"
+            )
+          )
+        );
+      };
+    }
+
+    /** 全宽主页面控制台（用于 main 面板与 conversation.view） */
+    function createNativeFssentryPage(opts) {
+      var showTitle = !opts || opts.showTitle !== false;
 
       return function FssentryNativeConsole() {
         var tabSt = React.useState("snapshots");
@@ -172,6 +346,8 @@ window.__ModuleLoader__.load({
 
         var selFileSt = React.useState("");
         var selectedFile = selFileSt[0], setSelectedFile = selFileSt[1];
+        var selectedFileRef = React.useRef("");
+        selectedFileRef.current = selectedFile;
 
         var selBrSt = React.useState("");
         var selectedBranch = selBrSt[0], setSelectedBranch = selBrSt[1];
@@ -232,25 +408,6 @@ window.__ModuleLoader__.load({
             });
         }, []);
 
-        var loadFiles = React.useCallback(function () {
-          return apiGet("/api/files")
-            .then(function (res) {
-              var list = (res.files || []).slice().sort(function (a, b) {
-                return a.path.localeCompare(b.path);
-              });
-              setFiles(list);
-            })
-            .catch(function () {});
-        }, []);
-
-        var loadNoise = React.useCallback(function () {
-          return apiGet("/api/noise")
-            .then(function (res) {
-              setNoiseList(res.candidates || []);
-            })
-            .catch(function () {});
-        }, []);
-
         var openFile = React.useCallback(function (filePath, branch) {
           var br = branch || "";
           setSelectedFile(filePath);
@@ -279,11 +436,32 @@ window.__ModuleLoader__.load({
             });
         }, [flash]);
 
-        // 挂载原生样式 + 初始化加载 + SSE 实时事件订阅
+        var loadFiles = React.useCallback(function (autoSelectFirst) {
+          return apiGet("/api/files")
+            .then(function (res) {
+              var list = (res.files || []).slice().sort(function (a, b) {
+                return (b.version_count || 0) - (a.version_count || 0) || a.path.localeCompare(b.path);
+              });
+              setFiles(list);
+              if (autoSelectFirst && !selectedFileRef.current && list.length > 0) {
+                openFile(list[0].path, "");
+              }
+            })
+            .catch(function () {});
+        }, [openFile]);
+
+        var loadNoise = React.useCallback(function () {
+          return apiGet("/api/noise")
+            .then(function (res) {
+              setNoiseList(res.candidates || []);
+            })
+            .catch(function () {});
+        }, []);
+
         React.useEffect(function () {
           ensureNativeStyles();
           loadStatus();
-          loadFiles();
+          loadFiles(true);
           loadNoise();
 
           var es = null;
@@ -298,7 +476,7 @@ window.__ModuleLoader__.load({
                   var next = [ev].concat(prev);
                   return next.length > 200 ? next.slice(0, 200) : next;
                 });
-                if (ev.type === "snapshot.created" || ev.type === "branch.changed") loadFiles();
+                if (ev.type === "snapshot.created" || ev.type === "branch.changed") loadFiles(false);
                 else if (ev.type === "noise.suggested" || ev.type === "noise.auto_muted") loadNoise();
                 else if (ev.type === "process.changed") loadStatus();
               } catch (_e) {}
@@ -311,7 +489,6 @@ window.__ModuleLoader__.load({
           };
         }, [loadStatus, loadFiles, loadNoise]);
 
-        // 根据选中文件/版本/模式拉取 Diff 或内容
         React.useEffect(function () {
           if (!selectedFile || selectedVersion === null) return;
           var cancelled = false;
@@ -375,42 +552,46 @@ window.__ModuleLoader__.load({
           return c.decision === "suggest";
         }).length;
 
-        // ── 顶部原生操作栏 ─────────────────────────────────────
         var topBar = h(
           "div",
-          { className: "fss-bar" },
+          { className: "fss-page-head" },
           h(
             "div",
-            { className: "fss-seg", role: "tablist" },
+            { className: "fss-head-left" },
+            showTitle ? h("h1", { className: "fss-title" }, "文件快照") : null,
             h(
-              "button",
-              {
-                type: "button",
-                className: "fss-seg-btn" + (tab === "snapshots" ? " active" : ""),
-                onClick: function () { setTab("snapshots"); }
-              },
-              "文件快照",
-              h("span", { className: "fss-badge" }, String(files.length))
-            ),
-            h(
-              "button",
-              {
-                type: "button",
-                className: "fss-seg-btn" + (tab === "noise" ? " active" : ""),
-                onClick: function () { setTab("noise"); loadNoise(); }
-              },
-              "噪声治理",
-              h("span", { className: "fss-badge warn" }, String(suggestCount || noiseList.length))
-            ),
-            h(
-              "button",
-              {
-                type: "button",
-                className: "fss-seg-btn" + (tab === "events" ? " active" : ""),
-                onClick: function () { setTab("events"); }
-              },
-              "实时事件与进程",
-              h("span", { className: "fss-badge live" }, String(pids.length) + " PID")
+              "div",
+              { className: "fss-seg", role: "tablist" },
+              h(
+                "button",
+                {
+                  type: "button",
+                  className: "fss-seg-btn" + (tab === "snapshots" ? " active" : ""),
+                  onClick: function () { setTab("snapshots"); }
+                },
+                "文件快照",
+                h("span", { className: "fss-badge" }, String(files.length))
+              ),
+              h(
+                "button",
+                {
+                  type: "button",
+                  className: "fss-seg-btn" + (tab === "noise" ? " active" : ""),
+                  onClick: function () { setTab("noise"); loadNoise(); }
+                },
+                "噪声治理",
+                h("span", { className: "fss-badge warn" }, String(suggestCount || noiseList.length))
+              ),
+              h(
+                "button",
+                {
+                  type: "button",
+                  className: "fss-seg-btn" + (tab === "events" ? " active" : ""),
+                  onClick: function () { setTab("events"); }
+                },
+                "实时事件与进程",
+                h("span", { className: "fss-badge live" }, String(pids.length) + " PID")
+              )
             )
           ),
           h(
@@ -448,7 +629,7 @@ window.__ModuleLoader__.load({
                 className: "fss-btn soft",
                 onClick: function () {
                   loadStatus();
-                  loadFiles();
+                  loadFiles(false);
                   loadNoise();
                   if (selectedFile) openFile(selectedFile, selectedBranch);
                 }
@@ -458,17 +639,12 @@ window.__ModuleLoader__.load({
           )
         );
 
-        // ── 内联通知条 / 危险操作确认条（不用阻塞式 window.confirm） ──
         var noticeBar = notice
           ? h(
               "div",
               { className: "fss-notice " + notice.kind },
               h("span", null, notice.text),
-              h(
-                "button",
-                { type: "button", className: "fss-btn sm", onClick: function () { setNotice(null); } },
-                "关闭"
-              )
+              h("button", { type: "button", className: "fss-btn sm", onClick: function () { setNotice(null); } }, "关闭")
             )
           : null;
 
@@ -493,16 +669,11 @@ window.__ModuleLoader__.load({
                   },
                   "确认执行"
                 ),
-                h(
-                  "button",
-                  { type: "button", className: "fss-btn sm", onClick: function () { setPendingConfirm(null); } },
-                  "取消"
-                )
+                h("button", { type: "button", className: "fss-btn sm", onClick: function () { setPendingConfirm(null); } }, "取消")
               )
             )
           : null;
 
-        // ── Tab 1: 快照与行级 Diff ──────────────────────────────
         var renderViewerContent = function () {
           if (!selectedFile || selectedVersion === null) {
             return h("div", { className: "fss-empty" }, "在左侧选择已追踪文件，即可查看版本时间线、可视化行级 Diff 或一键恢复");
@@ -521,23 +692,27 @@ window.__ModuleLoader__.load({
                 { key: idx, className: "fss-hunk" },
                 h("div", { className: "fss-hunk-head" }, "@@ -" + hk.old_start + "," + hk.old_count + " +" + hk.new_start + "," + hk.new_count + " @@"),
                 h(
-                  "table",
-                  { className: "fss-diff-tbl" },
+                  "div",
+                  { className: "fss-hunk-scroll" },
                   h(
-                    "tbody",
-                    null,
-                    (hk.lines || []).map(function (ln, li) {
-                      var cls = ln.op === "add" ? "fss-diff-add" : ln.op === "remove" ? "fss-diff-rem" : "";
-                      var sym = ln.op === "add" ? "+" : ln.op === "remove" ? "-" : " ";
-                      return h(
-                        "tr",
-                        { key: li, className: cls },
-                        h("td", { className: "ln" }, ln.old_line || ""),
-                        h("td", { className: "ln" }, ln.new_line || ""),
-                        h("td", { className: "op" }, sym),
-                        h("td", null, ln.text)
-                      );
-                    })
+                    "table",
+                    { className: "fss-diff-tbl" },
+                    h(
+                      "tbody",
+                      null,
+                      (hk.lines || []).map(function (ln, li) {
+                        var cls = ln.op === "add" ? "fss-diff-add" : ln.op === "remove" ? "fss-diff-rem" : "";
+                        var sym = ln.op === "add" ? "+" : ln.op === "remove" ? "-" : " ";
+                        return h(
+                          "tr",
+                          { key: li, className: cls },
+                          h("td", { className: "ln" }, ln.old_line || ""),
+                          h("td", { className: "ln" }, ln.new_line || ""),
+                          h("td", { className: "op" }, sym),
+                          h("td", null, ln.text)
+                        );
+                      })
+                    )
                   )
                 )
               );
@@ -555,8 +730,7 @@ window.__ModuleLoader__.load({
 
         var snapshotsPanel = h(
           "div",
-          { className: "fss-grid" + (compact ? " compact" : "") },
-          // 左栏：文件列表
+          { className: "fss-grid" },
           h(
             "div",
             { className: "fss-col" },
@@ -596,15 +770,14 @@ window.__ModuleLoader__.load({
                   })
             )
           ),
-          // 中栏：分支与版本时间线
           h(
             "div",
             { className: "fss-col" },
             h(
               "div",
               { className: "fss-col-head" },
-              h("strong", { style: { fontSize: 12.5 } }, "版本与分支"),
-              h("div", { className: "fss-item-sub", title: selectedFile }, selectedFile || "请选择左侧文件")
+              h("strong", { style: { fontSize: 13 } }, "版本与分支"),
+              h("div", { className: "fss-item-sub", title: selectedFile }, selectedFile ? splitPath(selectedFile).name : "请选择左侧文件")
             ),
             branches.length > 0
               ? h(
@@ -648,7 +821,7 @@ window.__ModuleLoader__.load({
                                     .then(function () {
                                       flash("已切换至分支 " + b, "ok");
                                       openFile(selectedFile, "");
-                                      loadFiles();
+                                      loadFiles(false);
                                     })
                                     .catch(function (e) { flash("切换失败: " + e.message, "err"); });
                                 }
@@ -710,7 +883,6 @@ window.__ModuleLoader__.load({
                   })
             )
           ),
-          // 右栏：行级 Diff / 原文预览
           h(
             "div",
             { className: "fss-col" },
@@ -778,7 +950,7 @@ window.__ModuleLoader__.load({
                 viewer.diff && !viewer.diff.is_binary
                   ? h(
                       "span",
-                      { style: { fontFamily: "ui-monospace,Consolas,monospace", fontSize: 12 } },
+                      { style: { fontFamily: "ui-monospace,Consolas,monospace", fontSize: 12.5 } },
                       h("span", { style: { color: "var(--fss-green)", marginRight: 6 } }, "+" + viewer.diff.added),
                       h("span", { style: { color: "var(--fss-red)" } }, "-" + viewer.diff.removed)
                     )
@@ -802,7 +974,7 @@ window.__ModuleLoader__.load({
                                 "ok"
                               );
                               openFile(selectedFile, "");
-                              loadFiles();
+                              loadFiles(false);
                             })
                             .catch(function (e) { flash("恢复失败: " + e.message, "err"); });
                         }
@@ -828,7 +1000,7 @@ window.__ModuleLoader__.load({
                               setVersions([]);
                               setBranches([]);
                               setSelectedVersion(null);
-                              loadFiles();
+                              loadFiles(false);
                             })
                             .catch(function (e) { flash("删除失败: " + e.message, "err"); });
                         }
@@ -843,17 +1015,16 @@ window.__ModuleLoader__.load({
           )
         );
 
-        // ── Tab 2: 噪声治理 ─────────────────────────────────────
         var noisePanel = h(
           "div",
           { className: "fss-body" },
           h(
             "div",
-            { className: "fss-bar" },
-            h("span", { style: { color: "var(--fss-muted)", fontSize: 12 } }, "五维自动噪声打分队列（存量用户文件受硬性红线保护）"),
+            { className: "fss-viewer-bar" },
+            h("span", { style: { color: "var(--fss-muted)", fontSize: 12.5 } }, "五维自动噪声打分队列（存量用户文件受硬性红线保护）"),
             h(
               "div",
-              { className: "fss-actions" },
+              { className: "fss-actions", style: { marginLeft: "auto" } },
               h(
                 "select",
                 {
@@ -870,7 +1041,7 @@ window.__ModuleLoader__.load({
           ),
           h(
             "div",
-            { className: "fss-scroll" },
+            { className: "fss-page-pad" },
             filteredNoise.length === 0
               ? h("div", { className: "fss-empty" }, "暂无噪声候选记录")
               : filteredNoise.map(function (c) {
@@ -888,7 +1059,7 @@ window.__ModuleLoader__.load({
                           { className: "fss-badge " + (c.decision === "auto_muted" ? "" : c.decision === "suggest" ? "warn" : "live") },
                           c.decision
                         ),
-                        h("code", { style: { fontWeight: 600 } }, c.pattern || c.sample_path)
+                        h("code", { style: { fontWeight: 600, fontSize: 13 } }, c.pattern || c.sample_path)
                       ),
                       h(
                         "div",
@@ -930,7 +1101,7 @@ window.__ModuleLoader__.load({
                                   className: "fss-btn sm warn",
                                   onClick: function () {
                                     apiPost("/api/noise/accept", { id: c.id, purge_snapshots: true })
-                                      .then(function () { flash("已采纳并清理历史快照", "ok"); loadNoise(); loadFiles(); })
+                                      .then(function () { flash("已采纳并清理历史快照", "ok"); loadNoise(); loadFiles(false); })
                                       .catch(function (e) { flash(e.message, "err"); });
                                   }
                                 },
@@ -972,13 +1143,12 @@ window.__ModuleLoader__.load({
           )
         );
 
-        // ── Tab 3: 实时事件与监控进程 PID 管理 ─────────────────
         var eventsPanel = h(
           "div",
           { className: "fss-body" },
           h(
             "div",
-            { className: "fss-bar" },
+            { className: "fss-viewer-bar" },
             h(
               "div",
               { className: "fss-actions" },
@@ -1009,7 +1179,7 @@ window.__ModuleLoader__.load({
             ),
             h(
               "div",
-              { className: "fss-actions" },
+              { className: "fss-actions", style: { marginLeft: "auto" } },
               h("input", {
                 type: "number",
                 className: "fss-input",
@@ -1035,7 +1205,7 @@ window.__ModuleLoader__.load({
               ),
               h(
                 "label",
-                { style: { display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, cursor: "pointer" } },
+                { style: { display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12.5, cursor: "pointer" } },
                 h("input", {
                   type: "checkbox",
                   checked: showIo,
@@ -1043,16 +1213,12 @@ window.__ModuleLoader__.load({
                 }),
                 "显示 io.event"
               ),
-              h(
-                "button",
-                { type: "button", className: "fss-btn soft", onClick: function () { setEvents([]); } },
-                "清空"
-              )
+              h("button", { type: "button", className: "fss-btn soft", onClick: function () { setEvents([]); } }, "清空")
             )
           ),
           h(
             "div",
-            { className: "fss-scroll" },
+            { className: "fss-page-pad" },
             visibleEvents.length === 0
               ? h("div", { className: "fss-empty" }, "等待 fssentryd 实时推送事件…")
               : visibleEvents.map(function (ev, idx) {
@@ -1079,12 +1245,7 @@ window.__ModuleLoader__.load({
 
         return h(
           "div",
-          {
-            className: "fss-root",
-            style: fixedHeight
-              ? { height: fixedHeight, border: "1px solid var(--fss-border)", borderRadius: 12, overflow: "hidden" }
-              : undefined
-          },
+          { className: "fss-root" },
           topBar,
           noticeBar,
           confirmBar,
@@ -1099,7 +1260,45 @@ window.__ModuleLoader__.load({
 
     exports.inject = ["slots"];
     exports.apply = function apply(ctx) {
-      // 1. 对话界面顶部 Tab（直接渲染在 DSH 原生 React 界面内，零 iframe）
+      var layoutService = null;
+      if (typeof ctx.inject === "function") {
+        ctx.inject(["layout"], function (sub) {
+          layoutService = sub.layout;
+        });
+      }
+
+      // 1. 全宽主页面（与「插件」「自动化任务」平级，占满右侧全部主视图空间）
+      ctx.slots.inject("main", function () {
+        return ctx.slots.register(
+          { name: "main", key: PANEL_ID },
+          createNativeFssentryPage({ showTitle: true })
+        );
+      });
+
+      // 2. 左侧导航栏一级入口（就在「插件」「自动化任务」正下方，一键直达，无需层层点入）
+      ctx.slots.inject("sidebar.panellist", function () {
+        return ctx.slots.register(
+          {
+            name: "sidebar.panellist",
+            id: PANEL_ID,
+            order: 20,
+            label: function () {
+              return "文件快照";
+            }
+          },
+          FssentrySidebarIcon
+        );
+      });
+
+      // 3. 插件管理 -> dsh-plugin-fssentry -> 设置：改为轻量状态摘要 + 一键跳转全屏按钮
+      ctx.slots.inject("plugins.bundle.config", function () {
+        return ctx.slots.register(
+          { name: "plugins.bundle.config", key: "dsh-plugin-fssentry" },
+          createPluginConfigCard(function () { return layoutService; })
+        );
+      });
+
+      // 4. 对话视图内也可按需切换全宽「文件快照」
       ctx.slots.inject("conversation.view", function () {
         return ctx.slots.register(
           {
@@ -1110,33 +1309,7 @@ window.__ModuleLoader__.load({
               return "文件快照";
             }
           },
-          createNativeFssentryView({ compact: false })
-        );
-      });
-
-      // 2. 设置页左侧栏入口（设置 -> 文件快照）
-      ctx.slots.inject("settings.section", function () {
-        return ctx.slots.register(
-          {
-            name: "settings.section",
-            id: "fssentry",
-            order: 95,
-            label: function () {
-              return "文件快照";
-            }
-          },
-          createNativeFssentryView({ compact: false, height: "min(680px, 76vh)" })
-        );
-      });
-
-      // 3. 插件管理 -> dsh-plugin-fssentry 配置面板
-      ctx.slots.inject("plugins.bundle.config", function () {
-        return ctx.slots.register(
-          {
-            name: "plugins.bundle.config",
-            key: "dsh-plugin-fssentry"
-          },
-          createNativeFssentryView({ compact: true, height: "min(620px, 72vh)" })
+          createNativeFssentryPage({ showTitle: false })
         );
       });
     };

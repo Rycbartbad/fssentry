@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-fssentry",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "description": "DeepSeek Harness plugin with native Desktop UI console bridging fssentryd ETW kernel file snapshot daemon over Windows Named Pipe",
   "type": "module",
   "main": "./src/index.js",
