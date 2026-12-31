@@ -88,6 +88,27 @@ export function createFssentryPanelElement(uiUrl = '/plugins/fssentry/') {
   return container;
 }
 
+function safeGet(ctx, key) {
+  if (!ctx) return undefined;
+  if (typeof ctx.get === 'function') {
+    try {
+      const v = ctx.get(key);
+      if (v !== undefined) return v;
+    } catch {
+      // fall through
+    }
+  }
+  try {
+    return ctx[key];
+  } catch {
+    return undefined;
+  }
+}
+
+export const inject = {
+  optional: ['sidebarRightTabs', 'slots'],
+};
+
 /**
  * 供 DSH 桌面端客户端上下文调用的两阶段面板激活函数
  * @param {any} ctx
@@ -98,45 +119,55 @@ export function activate(ctx, options = {}) {
   const priority = options.priority ?? 50;
   const disposers = [];
 
-  // Phase 1: 注册右侧栏 Tab 元数据（显示在 DSH 桌面端右侧栏引导页与标签头）
-  if (ctx?.sidebarRightTabs?.register) {
-    const d1 = ctx.sidebarRightTabs.register({
-      id: 'fssentry',
-      kind: 'fssentry',
-      priority,
-      canOpen: (address) => !address || String(address).startsWith('fssentry:'),
-      title: () => '文件快照',
-      guide: {
-        order: 30,
-        title: '文件快照与回滚 (fssentry)',
-        description: '查看内核级 ETW 文件版本、行级 Diff、分支切换与自动噪声治理',
-        glyph: 'history',
-      },
-    });
-    if (typeof d1 === 'function') disposers.push(d1);
-  }
+  const registerOn = (targetCtx) => {
+    const rightTabs = safeGet(targetCtx, 'sidebarRightTabs');
+    const slots = safeGet(targetCtx, 'slots');
 
-  // Phase 2: 注册右侧栏 Keyed Slot 内容体（sidebar.right.pane.tab -> key: 'fssentry'）
-  if (ctx?.slots?.register) {
-    const panelRenderer = () => createFssentryPanelElement(uiUrl);
-    try {
-      const d2 = ctx.slots.register(
-        { name: 'sidebar.right.pane.tab', key: 'fssentry' },
-        panelRenderer,
-      );
-      if (typeof d2 === 'function') disposers.push(d2);
-    } catch {
-      // 兼容旧版 string 槽位签名
-      const dFallback = ctx.slots.register('sidebar:panels', {
+    // Phase 1: 注册右侧栏 Tab 元数据（显示在 DSH 桌面端右侧栏引导页与标签头）
+    if (rightTabs?.register) {
+      const d1 = rightTabs.register({
         id: 'fssentry',
-        title: '文件快照',
-        icon: 'history',
-        weight: priority,
-        url: uiUrl,
-        render: panelRenderer,
+        kind: 'fssentry',
+        priority,
+        canOpen: (address) => !address || String(address).startsWith('fssentry:'),
+        title: () => '文件快照',
+        guide: {
+          order: 30,
+          title: '文件快照与回滚 (fssentry)',
+          description: '查看内核级 ETW 文件版本、行级 Diff、分支切换与自动噪声治理',
+          glyph: 'history',
+        },
       });
-      if (typeof dFallback === 'function') disposers.push(dFallback);
+      if (typeof d1 === 'function') disposers.push(d1);
     }
+
+    // Phase 2: 注册右侧栏 Keyed Slot 内容体（sidebar.right.pane.tab -> key: 'fssentry'）
+    if (slots?.register) {
+      const panelRenderer = () => createFssentryPanelElement(uiUrl);
+      try {
+        const d2 = slots.register(
+          { name: 'sidebar.right.pane.tab', key: 'fssentry' },
+          panelRenderer,
+        );
+        if (typeof d2 === 'function') disposers.push(d2);
+      } catch {
+        const dFallback = slots.register('sidebar:panels', {
+          id: 'fssentry',
+          title: '文件快照',
+          icon: 'history',
+          weight: priority,
+          url: uiUrl,
+          render: panelRenderer,
+        });
+        if (typeof dFallback === 'function') disposers.push(dFallback);
+      }
+    }
+  };
+
+  if (typeof ctx?.inject === 'function') {
+    ctx.inject(['sidebarRightTabs', 'slots'], registerOn);
+  } else {
+    registerOn(ctx);
   }
 
   return () => {

@@ -455,3 +455,85 @@ test('startStandaloneWebServer serves DSH-styled CSS (--dsw-alias-*) and handles
     await mock.close();
   }
 });
+
+test('Cordis v4 strict Proxy guard never throws "cannot get property ... without inject"', async () => {
+  const pipeName = `\\\\.\\pipe\\dsh_fssentry_strict_proxy_${process.pid}_${Date.now()}`;
+  const token = 'strict-tok';
+  const mock = await startMockFssentryPipeServer(pipeName, token);
+
+  try {
+    const services = {
+      web: {
+        routes: [],
+        register(route) {
+          this.routes.push(route);
+          return () => {};
+        },
+      },
+      tools: {
+        list: [],
+        register(t) {
+          this.list.push(t);
+          return () => {};
+        },
+      },
+    };
+    const listeners = new Map();
+
+    // 模拟真实 Cordis v4 严格 Proxy：未经 ctx.inject() 声明的服务直接访问即抛 Error
+    const makeStrictCtx = (allowedSet) => {
+      const base = {
+        on(ev, fn) {
+          if (!listeners.has(ev)) listeners.set(ev, []);
+          listeners.get(ev).push(fn);
+        },
+        emit(ev, payload) {
+          for (const fn of listeners.get(ev) || []) fn(payload);
+        },
+        inject(deps, cb) {
+          const allExist = deps.every((d) => Object.prototype.hasOwnProperty.call(services, d));
+          if (allExist) {
+            cb(makeStrictCtx(new Set([...allowedSet, ...deps])));
+          }
+        },
+        get(key) {
+          return Object.prototype.hasOwnProperty.call(services, key) ? services[key] : undefined;
+        },
+      };
+      return new Proxy(base, {
+        get(target, prop, receiver) {
+          if (prop in target) return Reflect.get(target, prop, receiver);
+          if (typeof prop === 'string') {
+            if (!allowedSet.has(prop)) {
+              throw new Error(`cannot get property "${prop}" without inject`);
+            }
+            return services[prop];
+          }
+          return undefined;
+        },
+      });
+    };
+
+    const strictRootCtx = makeStrictCtx(new Set());
+    // 必须零异常执行，同时通过 ctx.inject(['web']) 与 ctx.inject(['tools']) 完成挂载
+    const api = apply(strictRootCtx, {
+      pipeName,
+      token,
+      autoRegisterPid: false,
+      subscribeEvents: false,
+      enableWebUi: true,
+      webBasePath: '/plugins/fssentry',
+      enableStandaloneUi: false,
+    });
+
+    assert.equal(services.web.routes.length, 1);
+    assert.equal(services.tools.list.length, 7);
+    assert.equal(api.getUiUrl(), '/plugins/fssentry/');
+
+    for (const fn of listeners.get('dispose') || []) {
+      await fn();
+    }
+  } finally {
+    await mock.close();
+  }
+});

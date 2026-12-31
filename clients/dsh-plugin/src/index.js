@@ -1,6 +1,7 @@
 /**
  * @file index.js
- * @description DeepSeek Harness (Cordis) 插件入口 — 自动上报 DSH PID 进程树、注册工具、事件转发与可视化 Web UI
+ * @description DeepSeek Harness (Cordis v4) 插件入口 — 严格遵守 Cordis inject/get 协议，
+ *              自动上报 DSH PID 进程树、挂载可视化 Web UI、右侧栏面板与 Agent 工具
  */
 
 import { FssentryPipeClient, FssentryRpcError, resolveRuntimeFilePath } from './pipe-client.js';
@@ -18,6 +19,11 @@ export {
 export { encodeFrame, FrameDecoder, MAX_RPC_FRAME_BYTES } from './framing.js';
 
 export const name = 'dsh-plugin-fssentry';
+
+// 声明全部可选依赖，避免 Cordis v4 Proxy 抛出 "cannot get property ... without inject"
+export const inject = {
+  optional: ['web', 'dshLoader', 'tools', 'slots', 'sidebarRightTabs'],
+};
 
 export const defaultConfig = {
   enabled: true,
@@ -40,6 +46,71 @@ export const defaultConfig = {
 };
 
 /**
+ * 安全读取 Cordis 上下文服务，严格兼容未声明 inject 时抛异常的 Cordis v4 Proxy
+ * @param {any} ctx
+ * @param {string} key
+ */
+function safeGetService(ctx, key) {
+  if (!ctx) return undefined;
+  if (typeof ctx.get === 'function') {
+    try {
+      const svc = ctx.get(key);
+      if (svc !== undefined) return svc;
+    } catch {
+      // fall through
+    }
+  }
+  try {
+    return ctx[key];
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * 安全获取日志器（兼容 Cordis 严格属性守卫）
+ * @param {any} ctx
+ */
+function safeGetLogger(ctx) {
+  try {
+    if (typeof ctx?.logger === 'function') {
+      const l = ctx.logger('fssentry');
+      if (l) return l;
+    }
+  } catch {
+    // fallback to console
+  }
+  return {
+    info: (...a) => console.info('[dsh-plugin-fssentry]', ...a),
+    warn: (...a) => console.warn('[dsh-plugin-fssentry]', ...a),
+    debug: () => {},
+  };
+}
+
+/**
+ * 安全订阅一组可选服务：优先使用 Cordis 原生 ctx.inject(deps, cb)，否则退化为安全即时探测
+ * @param {any} ctx
+ * @param {string[]} deps
+ * @param {(targetCtx: any) => void} cb
+ */
+function withOptionalServices(ctx, deps, cb) {
+  try {
+    if (typeof ctx?.inject === 'function') {
+      ctx.inject(deps, (scopedCtx) => {
+        cb(scopedCtx);
+      });
+      return;
+    }
+  } catch {
+    // fall back to direct probe
+  }
+  const allPresent = deps.every((d) => safeGetService(ctx, d) !== undefined);
+  if (allPresent) {
+    cb(ctx);
+  }
+}
+
+/**
  * Cordis 插件主入口
  * @param {any} ctx     DeepSeek Harness / Cordis Context
  * @param {Partial<typeof defaultConfig>} [rawConfig]
@@ -48,11 +119,7 @@ export function apply(ctx, rawConfig = {}) {
   const config = { ...defaultConfig, ...rawConfig };
   if (!config.enabled) return;
 
-  const logger = ctx?.logger?.('fssentry') ?? {
-    info: (...a) => console.info('[dsh-plugin-fssentry]', ...a),
-    warn: (...a) => console.warn('[dsh-plugin-fssentry]', ...a),
-    debug: () => {},
-  };
+  const logger = safeGetLogger(ctx);
 
   const client = new FssentryPipeClient({
     runtimeFile: config.runtimeFile,
@@ -67,13 +134,22 @@ export function apply(ctx, rawConfig = {}) {
   let subscription = null;
   /** @type {Awaited<ReturnType<typeof startStandaloneWebServer>> | null} */
   let standaloneWeb = null;
-  /** @type {((ev: any) => void) | null} */
-  let sseBroadcaster = null;
-  /** @type {(() => void) | null} */
-  let closeMountedSse = null;
-  let activeUiUrl = '';
+  /** @type {Set<(ev: any) => void>} */
+  const sseBroadcasters = new Set();
   /** @type {Array<() => void>} */
   const disposers = [];
+  let mountedOnHostWeb = false;
+  let activeUiUrl = '';
+
+  const broadcastAllSse = (event) => {
+    for (const fn of sseBroadcasters) {
+      try {
+        fn(event);
+      } catch {
+        // ignore
+      }
+    }
+  };
 
   const registerSelfProcess = async () => {
     if (!config.autoRegisterPid) return;
@@ -89,70 +165,7 @@ export function apply(ctx, rawConfig = {}) {
     }
   };
 
-  // 1. 挂载可视化 Web UI（优先挂载至 DSH 内置 web 路由；否则/同时按配置启动 127.0.0.1 独立控制台）
-  let mountedOnHostWeb = false;
-  if (config.enableWebUi) {
-    const webBase = config.webBasePath || '/plugins/fssentry';
-    const hostWeb = ctx?.web?.register ? ctx.web : ctx?.dshLoader?.web?.register ? ctx.dshLoader.web : null;
-    if (hostWeb) {
-      const mounted = createFssentryWebHandler(client, { basePath: webBase });
-      sseBroadcaster = mounted.broadcastSse;
-      closeMountedSse = mounted.closeAllSse;
-      const maybeDispose = hostWeb.register({
-        kind: 'prefix',
-        path: webBase,
-        handler: mounted.handler,
-      });
-      if (typeof maybeDispose === 'function') {
-        disposers.push(maybeDispose);
-      }
-      mountedOnHostWeb = true;
-      activeUiUrl = `${webBase.replace(/\/+$/, '')}/`;
-      logger.info(`已挂载 fssentry 可视化控制台路由: ${activeUiUrl}`);
-    }
-
-    // 遵循 @deepseek-ai/dsh-client-ui-sidebar-right 两阶段注册协议（兼容桌面端右侧停靠栏与旧版槽位）
-    const slotUrl = activeUiUrl || `http://${config.uiHost}:${config.uiPort}/`;
-    if (ctx?.sidebarRightTabs?.register) {
-      const dTab = ctx.sidebarRightTabs.register({
-        id: 'fssentry',
-        kind: 'fssentry',
-        priority: 50,
-        canOpen: (address) => !address || String(address).startsWith('fssentry:'),
-        title: () => '文件快照',
-        guide: {
-          order: 30,
-          title: '文件快照与回滚 (fssentry)',
-          description: '查看内核级 ETW 文件版本、行级 Diff、分支切换与自动噪声治理',
-          glyph: 'history',
-        },
-      });
-      if (typeof dTab === 'function') disposers.push(dTab);
-    }
-
-    if (ctx?.slots?.register) {
-      const panelEntry = {
-        id: 'fssentry',
-        title: '文件快照',
-        icon: 'history',
-        weight: 50,
-        url: slotUrl,
-        embedUrl: `${slotUrl}${slotUrl.includes('?') ? '&' : '?'}embed=1`,
-      };
-      if (ctx?.sidebarRightTabs?.register) {
-        const dPane = ctx.slots.register(
-          { name: 'sidebar.right.pane.tab', key: 'fssentry' },
-          panelEntry,
-        );
-        if (typeof dPane === 'function') disposers.push(dPane);
-      } else {
-        const dLegacy = ctx.slots.register('sidebar:panels', panelEntry);
-        if (typeof dLegacy === 'function') disposers.push(dLegacy);
-      }
-    }
-  }
-
-  // 2. 注册 DSH Agent 工具（附加 UI 地址查询工具）
+  // 1. 构造工具列表
   const tools = createFssentryTools(client, {
     enableRestoreTool: config.enableRestoreTool,
   });
@@ -168,12 +181,113 @@ export function apply(ctx, rawConfig = {}) {
     },
   });
 
-  if (ctx?.tools?.register) {
+  // 通过 Cordis 安全注入注册 Agent 工具
+  let toolsRegistered = false;
+  withOptionalServices(ctx, ['tools'], (toolsCtx) => {
+    if (toolsRegistered) return;
+    const toolsSvc = safeGetService(toolsCtx, 'tools');
+    if (!toolsSvc?.register) return;
+    toolsRegistered = true;
     for (const tool of tools) {
-      const maybeDispose = ctx.tools.register(tool);
+      const maybeDispose = toolsSvc.register(tool);
       if (typeof maybeDispose === 'function') {
         disposers.push(maybeDispose);
       }
+    }
+  });
+
+  // 2. 挂载可视化 Web UI 到宿主 DSH web 服务（通过 ctx.inject(['web']) 避免未注入访问报错）
+  if (config.enableWebUi) {
+    const webBase = config.webBasePath || '/plugins/fssentry';
+
+    const mountOnWeb = (webSvc) => {
+      if (mountedOnHostWeb || !webSvc?.register) return;
+      const mounted = createFssentryWebHandler(client, { basePath: webBase });
+      sseBroadcasters.add(mounted.broadcastSse);
+      disposers.push(() => {
+        sseBroadcasters.delete(mounted.broadcastSse);
+        mounted.closeAllSse();
+      });
+      const maybeDispose = webSvc.register({
+        kind: 'prefix',
+        path: webBase,
+        handler: mounted.handler,
+      });
+      if (typeof maybeDispose === 'function') {
+        disposers.push(maybeDispose);
+      }
+      mountedOnHostWeb = true;
+      activeUiUrl = `${webBase.replace(/\/+$/, '')}/`;
+      logger.info(`已挂载 fssentry 可视化控制台路由: ${activeUiUrl}`);
+    };
+
+    withOptionalServices(ctx, ['web'], (webCtx) => {
+      mountOnWeb(safeGetService(webCtx, 'web'));
+    });
+
+    if (!mountedOnHostWeb) {
+      withOptionalServices(ctx, ['dshLoader'], (loaderCtx) => {
+        const loader = safeGetService(loaderCtx, 'dshLoader');
+        mountOnWeb(loader?.web);
+      });
+    }
+
+    // 遵循 @deepseek-ai/dsh-client-ui-sidebar-right 两阶段注册协议（安全可选注入）
+    let rightSidebarRegistered = false;
+    withOptionalServices(ctx, ['sidebarRightTabs', 'slots'], (uiCtx) => {
+      if (rightSidebarRegistered) return;
+      const rightTabs = safeGetService(uiCtx, 'sidebarRightTabs');
+      const slots = safeGetService(uiCtx, 'slots');
+      if (!rightTabs?.register || !slots?.register) return;
+      rightSidebarRegistered = true;
+
+      const slotUrl = activeUiUrl || `http://${config.uiHost}:${config.uiPort}/`;
+      const dTab = rightTabs.register({
+        id: 'fssentry',
+        kind: 'fssentry',
+        priority: 50,
+        canOpen: (address) => !address || String(address).startsWith('fssentry:'),
+        title: () => '文件快照',
+        guide: {
+          order: 30,
+          title: '文件快照与回滚 (fssentry)',
+          description: '查看内核级 ETW 文件版本、行级 Diff、分支切换与自动噪声治理',
+          glyph: 'history',
+        },
+      });
+      if (typeof dTab === 'function') disposers.push(dTab);
+
+      const dPane = slots.register(
+        { name: 'sidebar.right.pane.tab', key: 'fssentry' },
+        {
+          id: 'fssentry',
+          title: '文件快照',
+          icon: 'history',
+          weight: 50,
+          url: slotUrl,
+          embedUrl: `${slotUrl}${slotUrl.includes('?') ? '&' : '?'}embed=1`,
+        },
+      );
+      if (typeof dPane === 'function') disposers.push(dPane);
+    });
+
+    // 若宿主仅提供旧版 slots 服务而无 sidebarRightTabs，也做安全降级挂载
+    if (!rightSidebarRegistered && !safeGetService(ctx, 'sidebarRightTabs')) {
+      withOptionalServices(ctx, ['slots'], (slotCtx) => {
+        if (rightSidebarRegistered) return;
+        const slots = safeGetService(slotCtx, 'slots');
+        if (!slots?.register) return;
+        const slotUrl = activeUiUrl || `http://${config.uiHost}:${config.uiPort}/`;
+        const dLegacy = slots.register('sidebar:panels', {
+          id: 'fssentry',
+          title: '文件快照',
+          icon: 'history',
+          weight: 50,
+          url: slotUrl,
+          embedUrl: `${slotUrl}${slotUrl.includes('?') ? '&' : '?'}embed=1`,
+        });
+        if (typeof dLegacy === 'function') disposers.push(dLegacy);
+      });
     }
   }
 
@@ -184,16 +298,16 @@ export function apply(ctx, rawConfig = {}) {
     registerSelfProcess,
     getUiUrl: () => activeUiUrl,
   };
-  if (typeof ctx?.provide === 'function' && typeof ctx?.set === 'function') {
-    try {
+  try {
+    if (typeof ctx?.provide === 'function' && typeof ctx?.set === 'function') {
       ctx.provide('fssentry');
       ctx.set('fssentry', serviceApi);
-    } catch {
-      // 若宿主 Cordis 版本已提前声明服务或不支持动态 provide，则静默降级
     }
+  } catch {
+    // ignore if host doesn't permit dynamic provide
   }
 
-  // 4. 启动独立 Web UI（若未挂载到宿主或显式开启）+ 事件订阅与自动 PID 上报
+  // 4. 启动独立 127.0.0.1 可视化控制台（当宿主未挂载 ctx.web 时）+ 事件订阅与自动 PID 上报
   const start = async () => {
     if (config.enableWebUi && config.enableStandaloneUi && !mountedOnHostWeb) {
       try {
@@ -201,7 +315,7 @@ export function apply(ctx, rawConfig = {}) {
           host: config.uiHost,
           port: config.uiPort,
         });
-        sseBroadcaster = standaloneWeb.broadcastSse;
+        sseBroadcasters.add(standaloneWeb.broadcastSse);
         activeUiUrl = standaloneWeb.url;
         logger.info(`fssentry 可视化控制台已就绪: ${activeUiUrl}`);
         ctx?.emit?.('fssentry/ui-ready', { url: activeUiUrl, port: standaloneWeb.port });
@@ -213,7 +327,7 @@ export function apply(ctx, rawConfig = {}) {
     if (config.subscribeEvents) {
       subscription = client.subscribeEvents(
         (event) => {
-          if (sseBroadcaster) sseBroadcaster(event);
+          broadcastAllSse(event);
           ctx?.emit?.('fssentry/event', event);
           if (event?.type) {
             ctx?.emit?.(`fssentry/${event.type}`, event);
@@ -244,11 +358,8 @@ export function apply(ctx, rawConfig = {}) {
         subscription.close();
         subscription = null;
       }
-      if (closeMountedSse) {
-        closeMountedSse();
-        closeMountedSse = null;
-      }
       if (standaloneWeb) {
+        sseBroadcasters.delete(standaloneWeb.broadcastSse);
         await standaloneWeb.close();
         standaloneWeb = null;
       }

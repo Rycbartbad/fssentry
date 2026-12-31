@@ -129,6 +129,7 @@ export interface DshFssentryConfig {
 }
 
 export const name: string;
+export const inject: { optional: string[] };
 export const defaultConfig: Required<DshFssentryConfig>;
 export function createFssentryWebHandler(
   client: FssentryPipeClient,
