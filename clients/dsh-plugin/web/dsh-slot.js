@@ -105,9 +105,7 @@ function safeGet(ctx, key) {
   }
 }
 
-export const inject = {
-  optional: ['sidebarRightTabs', 'slots'],
-};
+export const inject = [];
 
 /**
  * 供 DSH 桌面端客户端上下文调用的两阶段面板激活函数

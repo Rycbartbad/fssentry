@@ -11,6 +11,7 @@ import {
   FrameDecoder,
   FssentryPipeClient,
   FssentryRpcError,
+  inject,
   MAX_RPC_FRAME_BYTES,
   startStandaloneWebServer,
 } from '../src/index.js';
@@ -457,6 +458,8 @@ test('startStandaloneWebServer serves DSH-styled CSS (--dsw-alias-*) and handles
 });
 
 test('Cordis v4 strict Proxy guard never throws "cannot get property ... without inject"', async () => {
+  // 顶层 inject 必须为空数组，避免 Cordis 将对象键当作硬性依赖服务而长期 pending
+  assert.deepEqual(inject, []);
   const pipeName = `\\\\.\\pipe\\dsh_fssentry_strict_proxy_${process.pid}_${Date.now()}`;
   const token = 'strict-tok';
   const mock = await startMockFssentryPipeServer(pipeName, token);

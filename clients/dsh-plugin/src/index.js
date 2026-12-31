@@ -20,10 +20,8 @@ export { encodeFrame, FrameDecoder, MAX_RPC_FRAME_BYTES } from './framing.js';
 
 export const name = 'dsh-plugin-fssentry';
 
-// 声明全部可选依赖，避免 Cordis v4 Proxy 抛出 "cannot get property ... without inject"
-export const inject = {
-  optional: ['web', 'dshLoader', 'tools', 'slots', 'sidebarRightTabs'],
-};
+// 顶层无硬性依赖（空数组保证立即激活，不进入 pending）；可选服务全部通过 ctx.inject([...], cb) 与 ctx.get() 按需挂接
+export const inject = [];
 
 export const defaultConfig = {
   enabled: true,

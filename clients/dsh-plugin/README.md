@@ -29,10 +29,10 @@ Start-Service fssentryd
 
 ```powershell
 # DeepSeek Harness 桌面端（推荐）
-dsh plugin --profile desktop add "github:Rycbartbad/fssentry#v0.6.2"
+dsh plugin --profile desktop add "github:Rycbartbad/fssentry#v0.6.3"
 
 # 或 Web 端 profile
-dsh plugin --profile web add "github:Rycbartbad/fssentry#v0.6.2"
+dsh plugin --profile web add "github:Rycbartbad/fssentry#v0.6.3"
 
 # 或本地开发直连安装
 dsh plugin --profile desktop add "link:D:\Antigravity Workspace\fssentry\clients\dsh-plugin"
