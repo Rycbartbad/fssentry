@@ -98,6 +98,8 @@ window.__ModuleLoader__.load({
       /* Clean Flat 2-Pane Split (Explicit row direction, immune to HMR stale CSS) */
       ".fss-body{flex:1 1 auto;min-height:0;min-width:0;display:flex;flex-direction:row;align-items:stretch;overflow:hidden;}",
       ".fss-rail{width:280px;flex-shrink:0;display:flex;flex-direction:column;min-height:0;height:100%;background:var(--md-surface-low);border-right:1px solid var(--md-hairline);}",
+      ".fss-resizer{width:6px;margin-left:-3px;margin-right:-3px;cursor:col-resize;flex-shrink:0;position:relative;z-index:6;background:transparent;transition:background .14s var(--md-ease);}",
+      ".fss-resizer:hover,.fss-resizer.dragging{background:color-mix(in srgb,var(--md-primary) 32%,transparent);}",
       ".fss-rail-head{padding:12px 14px 10px;border-bottom:1px solid var(--md-hairline);display:flex;flex-direction:column;gap:8px;flex-shrink:0;}",
       ".fss-rail-scroll{flex:1;min-height:0;overflow-y:auto;padding:8px;}",
       ".fss-rail-foot{padding:8px 12px;border-top:1px solid var(--md-hairline);display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--md-on-surface-variant);flex-shrink:0;}",
@@ -342,53 +344,87 @@ window.__ModuleLoader__.load({
         low.indexOf("\\pnpm\\") >= 0 ||
         low.indexOf("\\.git\\") >= 0 ||
         low.indexOf("\\git\\etc\\") >= 0 ||
+        low.indexOf("\\.gemini\\") >= 0 ||
+        low.indexOf("\\.claude\\") >= 0 ||
+        low.indexOf("\\.cursor\\") >= 0 ||
+        low.indexOf("\\.codex\\") >= 0 ||
+        low.indexOf("\\.vscode\\") >= 0 ||
+        low.indexOf("\\.system_generated\\") >= 0 ||
         low.indexOf("\\tmp\\") >= 0 ||
-        low.indexOf("\\temp\\") >= 0
+        low.indexOf("\\temp\\") >= 0 ||
+        low.slice(-4) === "-wal" ||
+        low.slice(-4) === "-shm" ||
+        low.slice(-8) === "-journal"
       );
     }
 
-    /** 将文件按直接所在工作目录聚合，生成清爽的一级目录分组（无需 C:\Users\Admin\... 逐层展开） */
-    function groupFilesByWorkspace(fileList) {
-      var map = {};
+    /** 构建真正的层级目录树并执行 VS Code 风格单链路径压缩（compactFolders），合并同源子目录且不展开多余前缀 */
+    function buildCompactFileTree(fileList) {
+      var root = { key: "", label: "", fullPath: "", dirsMap: {}, dirs: [], files: [], totalFiles: 0, totalVersions: 0 };
+
       for (var i = 0; i < fileList.length; i++) {
         var f = fileList[i];
         var sp = splitPath(f.path);
-        var dir = sp.dir || "根目录";
-        var key = dir.toLowerCase();
-        if (!map[key]) {
-          // 缩短 C:\Users\<user>\ 为 ~\ 以便聚焦核心目录名
-          var shortLabel = dir.replace(/^[A-Za-z]:\\Users\\[^\\]+\\/i, "~\\");
-          map[key] = {
-            key: key,
-            dir: dir,
-            label: shortLabel,
-            isSystem: isSystemOrCachePath(f.path),
-            files: [],
-            totalVersions: 0
-          };
+        var rawDir = sp.dir || "";
+        var displayDir = rawDir.replace(/^[A-Za-z]:\\Users\\[^\\]+(?=\\|$)/i, "~");
+        var parts = displayDir.split(/[\\/]+/).filter(Boolean);
+
+        var cur = root;
+        var accKey = "";
+        for (var p = 0; p < parts.length; p++) {
+          var seg = parts[p];
+          accKey = accKey ? (accKey + "\\" + seg.toLowerCase()) : seg.toLowerCase();
+          if (!cur.dirsMap[accKey]) {
+            var childNode = { key: accKey, label: seg, fullPath: "", dirsMap: {}, dirs: [], files: [], totalFiles: 0, totalVersions: 0 };
+            cur.dirsMap[accKey] = childNode;
+            cur.dirs.push(childNode);
+          }
+          cur = cur.dirsMap[accKey];
         }
-        map[key].files.push({
+        cur.fullPath = rawDir;
+        cur.files.push({
           path: f.path,
           name: sp.name,
-          dir: dir,
+          dir: rawDir,
           version_count: Number(f.version_count || 0)
         });
-        map[key].totalVersions += Number(f.version_count || 0);
       }
 
-      var groups = Object.keys(map).map(function (k) {
-        var g = map[k];
-        g.files.sort(function (a, b) {
+      function compactAndAggregate(node) {
+        for (var j = 0; j < node.dirs.length; j++) {
+          node.dirs[j] = compactAndAggregate(node.dirs[j]);
+        }
+        // 单子目录且无直属文件时合并路径段（如 ~ -> Documents -> PDF 合并为 ~\Documents\PDF）
+        if (node !== root && node.files.length === 0 && node.dirs.length === 1) {
+          var only = node.dirs[0];
+          only.label = node.label + "\\" + only.label;
+          return only;
+        }
+        node.files.sort(function (a, b) {
           return b.version_count - a.version_count || a.name.localeCompare(b.name);
         });
-        return g;
-      });
+        var tf = node.files.length;
+        var tv = 0;
+        for (var fi = 0; fi < node.files.length; fi++) tv += node.files[fi].version_count;
+        for (var di = 0; di < node.dirs.length; di++) {
+          tf += node.dirs[di].totalFiles;
+          tv += node.dirs[di].totalVersions;
+        }
+        node.totalFiles = tf;
+        node.totalVersions = tv;
+        node.dirs.sort(function (a, b) {
+          return b.totalVersions - a.totalVersions || a.label.localeCompare(b.label);
+        });
+        return node;
+      }
 
-      groups.sort(function (a, b) {
-        if (a.isSystem !== b.isSystem) return a.isSystem ? 1 : -1;
-        return b.totalVersions - a.totalVersions || a.label.localeCompare(b.label);
-      });
-      return groups;
+      compactAndAggregate(root);
+      // 若根级恰好是单个公共父目录（例如全部都在 ~ 下），下沉一层避免无意义单根套娃，但保留多子目录层级
+      var topDirs = root.dirs;
+      if (root.files.length === 0 && topDirs.length === 1 && topDirs[0].dirs.length > 0 && topDirs[0].files.length === 0) {
+        // 已经由 compactAndAggregate 折叠完毕，直接返回 topDirs 即可
+      }
+      return { dirs: topDirs, files: root.files };
     }
 
     function extractNoiseDirGroup(patternOrPath) {
@@ -667,6 +703,68 @@ window.__ModuleLoader__.load({
         var filterSt = React.useState("");
         var fileFilter = filterSt[0], setFileFilter = filterSt[1];
 
+        var railWidthSt = React.useState(function () {
+          try {
+            var saved = Number(globalThis.localStorage && globalThis.localStorage.getItem("fssentry.railWidth"));
+            if (Number.isFinite(saved) && saved >= 200 && saved <= 560) return saved;
+          } catch (_e) {}
+          return 280;
+        });
+        var railWidth = railWidthSt[0], setRailWidth = railWidthSt[1];
+        var draggingSt = React.useState(false);
+        var isResizingRail = draggingSt[0], setIsResizingRail = draggingSt[1];
+
+        var startRailResize = React.useCallback(function (e) {
+          e.preventDefault();
+          var startX = e.clientX;
+          var startW = railWidth;
+          setIsResizingRail(true);
+          var doc = globalThis.document;
+          var win = globalThis.window;
+          if (doc && doc.body) {
+            doc.body.style.userSelect = "none";
+            doc.body.style.cursor = "col-resize";
+          }
+          var lastW = startW;
+          var onMove = function (ev) {
+            var next = Math.max(200, Math.min(560, Math.round(startW + (ev.clientX - startX))));
+            lastW = next;
+            setRailWidth(next);
+          };
+          var onUp = function () {
+            setIsResizingRail(false);
+            if (doc && doc.body) {
+              doc.body.style.userSelect = "";
+              doc.body.style.cursor = "";
+            }
+            if (win) {
+              win.removeEventListener("mousemove", onMove);
+              win.removeEventListener("mouseup", onUp);
+            }
+            try {
+              if (globalThis.localStorage) globalThis.localStorage.setItem("fssentry.railWidth", String(lastW));
+            } catch (_e) {}
+          };
+          if (win) {
+            win.addEventListener("mousemove", onMove);
+            win.addEventListener("mouseup", onUp);
+          }
+        }, [railWidth]);
+
+        var renderRailResizer = function () {
+          return h("div", {
+            className: "fss-resizer" + (isResizingRail ? " dragging" : ""),
+            title: "拖拽调整宽度，双击还原",
+            onMouseDown: startRailResize,
+            onDoubleClick: function () {
+              setRailWidth(280);
+              try {
+                if (globalThis.localStorage) globalThis.localStorage.setItem("fssentry.railWidth", "280");
+              } catch (_e) {}
+            }
+          });
+        };
+
         var snapViewSt = React.useState("tree");
         var snapView = snapViewSt[0], setSnapView = snapViewSt[1];
         var timelineSt = React.useState([]);
@@ -829,6 +927,31 @@ window.__ModuleLoader__.load({
           loadNoise();
 
           var es = null;
+          var snapTimer = null;
+          var noiseTimer = null;
+          var statusTimer = null;
+          var scheduleSnapRefresh = function () {
+            if (snapTimer) return;
+            snapTimer = setTimeout(function () {
+              snapTimer = null;
+              loadFiles();
+              loadTimeline();
+            }, 400);
+          };
+          var scheduleNoiseRefresh = function () {
+            if (noiseTimer) return;
+            noiseTimer = setTimeout(function () {
+              noiseTimer = null;
+              loadNoise();
+            }, 400);
+          };
+          var scheduleStatusRefresh = function () {
+            if (statusTimer) return;
+            statusTimer = setTimeout(function () {
+              statusTimer = null;
+              loadStatus();
+            }, 300);
+          };
           if (typeof EventSource !== "undefined") {
             es = new EventSource("/__fssentry/api/events");
             es.onmessage = function (msg) {
@@ -840,18 +963,18 @@ window.__ModuleLoader__.load({
                   var next = [ev].concat(prev);
                   return next.length > 200 ? next.slice(0, 200) : next;
                 });
-                if (ev.type === "snapshot.created" || ev.type === "branch.changed") {
-                  loadFiles();
-                  loadTimeline();
-                }
-                else if (ev.type === "noise.suggested" || ev.type === "noise.auto_muted") loadNoise();
-                else if (ev.type === "process.changed") loadStatus();
+                if (ev.type === "snapshot.created" || ev.type === "branch.changed") scheduleSnapRefresh();
+                else if (ev.type === "noise.suggested" || ev.type === "noise.auto_muted") scheduleNoiseRefresh();
+                else if (ev.type === "process.changed") scheduleStatusRefresh();
               } catch (_e) {}
             };
           }
           var timer = setInterval(loadStatus, 15000);
           return function () {
             clearInterval(timer);
+            if (snapTimer) clearTimeout(snapTimer);
+            if (noiseTimer) clearTimeout(noiseTimer);
+            if (statusTimer) clearTimeout(statusTimer);
             if (es) es.close();
           };
         }, [loadStatus, loadFiles, loadTimeline, loadNoise]);
@@ -904,10 +1027,6 @@ window.__ModuleLoader__.load({
           return function () { cancelled = true; };
         }, [selectedFile, selectedBranch, selectedVersion, viewMode, diffFrom, diffTo]);
 
-        var allGroups = React.useMemo(function () {
-          return groupFilesByWorkspace(files);
-        }, [files]);
-
         var trackedFileSet = React.useMemo(function () {
           var map = {};
           for (var i = 0; i < files.length; i++) {
@@ -916,45 +1035,40 @@ window.__ModuleLoader__.load({
           return map;
         }, [files]);
 
-        var hiddenSystemFileCount = React.useMemo(function () {
-          var n = 0;
-          for (var i = 0; i < allGroups.length; i++) {
-            if (allGroups[i].isSystem) n += allGroups[i].files.length;
+        var splitFiles = React.useMemo(function () {
+          var user = [];
+          var sysCount = 0;
+          for (var i = 0; i < files.length; i++) {
+            if (isSystemOrCachePath(files[i].path)) sysCount++;
+            else user.push(files[i]);
           }
-          return n;
-        }, [allGroups]);
+          return { user: user, sysCount: sysCount };
+        }, [files]);
 
-        var userGroups = React.useMemo(function () {
-          return allGroups.filter(function (g) { return !g.isSystem; });
-        }, [allGroups]);
+        var hiddenSystemFileCount = splitFiles.sysCount;
 
-        var visibleGroups = React.useMemo(function () {
+        var userTree = React.useMemo(function () {
+          return buildCompactFileTree(splitFiles.user);
+        }, [splitFiles.user]);
+
+        var visibleTree = React.useMemo(function () {
           var kw = fileFilter.trim().toLowerCase();
-          var base = (showSystemFiles || kw) ? allGroups : userGroups;
-          if (!kw) return base;
-          var out = [];
-          for (var i = 0; i < base.length; i++) {
-            var g = base[i];
-            var matched = g.files.filter(function (f) {
-              return f.path.toLowerCase().indexOf(kw) >= 0;
-            });
-            if (matched.length > 0) {
-              out.push(Object.assign({}, g, { files: matched }));
-            }
-          }
-          return out;
-        }, [allGroups, userGroups, showSystemFiles, fileFilter]);
+          var base = (showSystemFiles || kw) ? files : splitFiles.user;
+          if (!kw) return showSystemFiles ? buildCompactFileTree(base) : userTree;
+          var matched = base.filter(function (f) {
+            return String(f.path || "").toLowerCase().indexOf(kw) >= 0;
+          });
+          return buildCompactFileTree(matched);
+        }, [files, splitFiles.user, userTree, showSystemFiles, fileFilter]);
 
         var recentUserFiles = React.useMemo(function () {
-          var arr = [];
-          for (var i = 0; i < userGroups.length; i++) {
-            for (var j = 0; j < userGroups[i].files.length; j++) {
-              arr.push(userGroups[i].files[j]);
-            }
-          }
+          var arr = splitFiles.user.map(function (f) {
+            var sp = splitPath(f.path);
+            return { path: f.path, name: sp.name, dir: sp.dir, version_count: Number(f.version_count || 0) };
+          });
           arr.sort(function (a, b) { return b.version_count - a.version_count || a.name.localeCompare(b.name); });
           return arr.slice(0, 8);
-        }, [userGroups]);
+        }, [splitFiles.user]);
 
         var noiseStats = React.useMemo(function () {
           var suggest = 0, autoMuted = 0, normal = 0;
@@ -1405,7 +1519,7 @@ window.__ModuleLoader__.load({
           h(
             "div",
             { className: "fss-ov-metrics" },
-            h("div", null, h("div", { className: "fss-ov-mval" }, String(userGroups.length)), h("div", { className: "fss-ov-mlbl" }, "目录")),
+            h("div", null, h("div", { className: "fss-ov-mval" }, String(userTree.dirs.length)), h("div", { className: "fss-ov-mlbl" }, "目录")),
             h("div", null, h("div", { className: "fss-ov-mval" }, String(userFileCount)), h("div", { className: "fss-ov-mlbl" }, "文件")),
             h("div", null, h("div", { className: "fss-ov-mval" }, String(pids.length)), h("div", { className: "fss-ov-mlbl" }, "进程")),
             hiddenSystemFileCount > 0
@@ -2049,7 +2163,7 @@ window.__ModuleLoader__.load({
           { className: "fss-body" },
           h(
             "div",
-            { className: "fss-rail" },
+            { className: "fss-rail", style: { width: railWidth } },
             h(
               "div",
               { className: "fss-rail-head" },
@@ -2089,57 +2203,76 @@ window.__ModuleLoader__.load({
               )
             ),
             snapView === "tree"
-              ? h(
-                  "div",
-                  { className: "fss-rail-scroll" },
-                  h("div", { className: "fss-section-lbl" }, "工作目录"),
-                  visibleGroups.length === 0
-                    ? h("div", { className: "fss-empty", style: { padding: "24px 12px" } }, "暂无匹配目录")
-                    : visibleGroups.map(function (g) {
-                        var open = Boolean(fileFilter.trim()) || Boolean(expandedDirs[g.key]);
-                        return h(
-                          "div",
-                          { key: g.key },
-                          h(
+              ? (function () {
+                  var renderTreeDir = function (node) {
+                    var open = Boolean(fileFilter.trim()) || Boolean(expandedDirs[node.key]);
+                    return h(
+                      "div",
+                      { key: node.key },
+                      h(
+                        "div",
+                        {
+                          className: "fss-row",
+                          title: node.fullPath || node.label,
+                          onClick: function () {
+                            setExpandedDirs(function (prev) {
+                              var next = Object.assign({}, prev);
+                              next[node.key] = !open;
+                              return next;
+                            });
+                          }
+                        },
+                        h("span", { className: "fss-chevron" + (open ? " open" : "") }, IconChevron()),
+                        h("span", { style: { color: "var(--md-primary)", display: "inline-flex", opacity: 0.85 } }, IconFolder()),
+                        h("span", { className: "fss-row-title" }, node.label),
+                        h("span", { className: "fss-row-meta" }, String(node.totalFiles))
+                      ),
+                      open
+                        ? h(
                             "div",
-                            {
-                              className: "fss-row",
-                              title: g.dir,
-                              onClick: function () {
-                                setExpandedDirs(function (prev) {
-                                  var next = Object.assign({}, prev);
-                                  next[g.key] = !open;
-                                  return next;
-                                });
-                              }
-                            },
-                            h("span", { className: "fss-chevron" + (open ? " open" : "") }, IconChevron()),
-                            h("span", { style: { color: "var(--md-primary)", display: "inline-flex", opacity: 0.85 } }, IconFolder()),
-                            h("span", { className: "fss-row-title" }, g.label),
-                            h("span", { className: "fss-row-meta" }, String(g.files.length))
-                          ),
-                          open
-                            ? h(
+                            { className: "fss-children" },
+                            node.dirs.map(renderTreeDir),
+                            node.files.map(function (f) {
+                              return h(
                                 "div",
-                                { className: "fss-children" },
-                                g.files.map(function (f) {
-                                  return h(
-                                    "div",
-                                    {
-                                      key: f.path,
-                                      className: "fss-row" + (f.path === selectedFile ? " active" : ""),
-                                      title: f.path,
-                                      onClick: function () { openFile(f.path, ""); }
-                                    },
-                                    h("span", { className: "fss-row-title" }, f.name),
-                                    h("span", { className: "fss-row-meta" }, f.version_count + "v")
-                                  );
-                                })
-                              )
-                            : null
-                        );
-                      })
-                )
+                                {
+                                  key: f.path,
+                                  className: "fss-row" + (f.path === selectedFile ? " active" : ""),
+                                  title: f.path,
+                                  onClick: function () { openFile(f.path, ""); }
+                                },
+                                h("span", { className: "fss-row-title" }, f.name),
+                                h("span", { className: "fss-row-meta" }, f.version_count + "v")
+                              );
+                            })
+                          )
+                        : null
+                    );
+                  };
+                  return h(
+                    "div",
+                    { className: "fss-rail-scroll" },
+                    h("div", { className: "fss-section-lbl" }, "工作目录"),
+                    visibleTree.dirs.length === 0 && visibleTree.files.length === 0
+                      ? h("div", { className: "fss-empty", style: { padding: "24px 12px" } }, "暂无匹配目录")
+                      : [
+                          visibleTree.dirs.map(renderTreeDir),
+                          visibleTree.files.map(function (f) {
+                            return h(
+                              "div",
+                              {
+                                key: f.path,
+                                className: "fss-row" + (f.path === selectedFile ? " active" : ""),
+                                title: f.path,
+                                onClick: function () { openFile(f.path, ""); }
+                              },
+                              h("span", { className: "fss-row-title" }, f.name),
+                              h("span", { className: "fss-row-meta" }, f.version_count + "v")
+                            );
+                          })
+                        ]
+                  );
+                })()
               : h(
                   "div",
                   { className: "fss-rail-scroll" },
@@ -2197,6 +2330,7 @@ window.__ModuleLoader__.load({
                 )
               : null
           ),
+          renderRailResizer(),
           selectedFile ? fileFocusedStage : h("div", { className: "fss-stage" }, snapView === "timeline" ? timelineStage : overviewStage)
         );
 
@@ -2206,7 +2340,7 @@ window.__ModuleLoader__.load({
           { className: "fss-body" },
           h(
             "div",
-            { className: "fss-rail" },
+            { className: "fss-rail", style: { width: railWidth } },
             h(
               "div",
               { className: "fss-rail-head" },
@@ -2260,6 +2394,7 @@ window.__ModuleLoader__.load({
               })
             )
           ),
+          renderRailResizer(),
           h(
             "div",
             { className: "fss-stage" },
@@ -2604,7 +2739,7 @@ window.__ModuleLoader__.load({
           { className: "fss-body" },
           h(
             "div",
-            { className: "fss-rail" },
+            { className: "fss-rail", style: { width: railWidth } },
             h(
               "div",
               { className: "fss-rail-head" },
@@ -2694,6 +2829,7 @@ window.__ModuleLoader__.load({
                     : processTree.roots.map(function (root) { return renderProcessNode(root, 0); })
                 )
           ),
+          renderRailResizer(),
           h(
             "div",
             { className: "fss-stage" },

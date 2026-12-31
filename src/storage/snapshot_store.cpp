@@ -104,14 +104,14 @@ static bool MoveFileAtomic(const std::wstring& src, const std::wstring& dst)
 /// @param maxRetries 最大重试次数
 /// @return 成功返回 true
 static bool CopyFileRetry(const std::wstring& src, const std::wstring& dst,
-                          int maxRetries = 5)
+                          int maxRetries = 2)
 {
     for (int retry = 0; retry <= maxRetries; ++retry) {
         HANDLE hSrc = CreateFileW(src.c_str(), GENERIC_READ,
             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
             nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
         if (hSrc == INVALID_HANDLE_VALUE) {
-            if (retry < maxRetries) { Sleep(50 * (retry + 1)); continue; }
+            if (retry < maxRetries) { Sleep(30 * (retry + 1)); continue; }
             return false;
         }
         HANDLE hDst = CreateFileW(dst.c_str(), GENERIC_WRITE,
@@ -129,7 +129,7 @@ static bool CopyFileRetry(const std::wstring& src, const std::wstring& dst,
         }
         CloseHandle(hSrc); CloseHandle(hDst);
         if (ok) return true;
-        if (retry < maxRetries) Sleep(50 * (retry + 1));
+        if (retry < maxRetries) Sleep(30 * (retry + 1));
     }
     return false;
 }
@@ -143,6 +143,12 @@ SnapshotStore::SnapshotStore(const std::wstring& repoPath)
     MakeDir(snapDir_);
 }
 
+std::recursive_mutex& SnapshotStore::StripeMutex(const std::wstring& fullPath) const
+{
+    size_t h = std::hash<std::wstring>{}(NormalizePathKey(fullPath));
+    return pathStripes_[h % kPathLockStripes];
+}
+
 bool SnapshotStore::SetRepoPath(const std::wstring& newRepoPath)
 {
     if (newRepoPath.empty()) return false;
@@ -154,7 +160,7 @@ bool SnapshotStore::SetRepoPath(const std::wstring& newRepoPath)
     if (!MakeDir(nextSnap)) {
         return false;
     }
-    std::lock_guard<std::recursive_mutex> lock(storeMutex_);
+    std::unique_lock<std::shared_mutex> lock(repoMutex_);
     repoPath_ = std::move(clean);
     snapDir_  = std::move(nextSnap);
     return true;
@@ -214,7 +220,8 @@ SnapshotInfo SnapshotStore::StoreSnapshot(const std::wstring& fullPath,
                                            uint64_t timestamp,
                                            int prevVersion)
 {
-    std::lock_guard<std::recursive_mutex> lock(storeMutex_);
+    std::shared_lock<std::shared_mutex> repoLock(repoMutex_);
+    std::lock_guard<std::recursive_mutex> pathLock(StripeMutex(fullPath));
     SnapshotInfo si;
     si.timestamp = timestamp;
     si.version   = -1;
@@ -302,7 +309,8 @@ bool SnapshotStore::ReconstructVersion(const std::wstring& fullPath,
                                         int version,
                                         const std::wstring& targetPath)
 {
-    std::lock_guard<std::recursive_mutex> lock(storeMutex_);
+    std::shared_lock<std::shared_mutex> repoLock(repoMutex_);
+    std::lock_guard<std::recursive_mutex> pathLock(StripeMutex(fullPath));
     std::vector<uint8_t> data;
     if (!ReconstructVersionToMemoryLocked(fullPath, version, data))
         return false;
@@ -391,7 +399,8 @@ bool SnapshotStore::ReconstructBranchVersion(const std::wstring& fullPath,
                                               int version,
                                               const std::wstring& targetPath)
 {
-    std::lock_guard<std::recursive_mutex> lock(storeMutex_);
+    std::shared_lock<std::shared_mutex> repoLock(repoMutex_);
+    std::lock_guard<std::recursive_mutex> pathLock(StripeMutex(fullPath));
     std::vector<uint8_t> data;
     if (!ReconstructBranchVersionToMemoryLocked(fullPath, branchPath, version, data))
         return false;
@@ -401,7 +410,8 @@ bool SnapshotStore::ReconstructBranchVersion(const std::wstring& fullPath,
 std::vector<uint8_t> SnapshotStore::GetBranchContent(
     const std::wstring& fullPath, const std::string& branchPath, int version)
 {
-    std::lock_guard<std::recursive_mutex> lock(storeMutex_);
+    std::shared_lock<std::shared_mutex> repoLock(repoMutex_);
+    std::lock_guard<std::recursive_mutex> pathLock(StripeMutex(fullPath));
     std::vector<uint8_t> data;
     if (!ReconstructBranchVersionToMemoryLocked(fullPath, branchPath, version, data))
         return {};
@@ -411,7 +421,8 @@ std::vector<uint8_t> SnapshotStore::GetBranchContent(
 bool SnapshotStore::RestoreToFile(const std::wstring& fullPath, int version,
                                    const std::wstring& targetPath)
 {
-    std::lock_guard<std::recursive_mutex> lock(storeMutex_);
+    std::shared_lock<std::shared_mutex> repoLock(repoMutex_);
+    std::lock_guard<std::recursive_mutex> pathLock(StripeMutex(fullPath));
     ///< 重建到唯一临时文件，再原子替换或跨卷复制
     std::wstring tmpPath = MakeUniqueTempPath(L"fssentry_restore");
 
@@ -478,7 +489,7 @@ static void WalkSnapDir(const std::wstring& absDir,
 
 std::vector<std::wstring> SnapshotStore::ListTrackedPaths()
 {
-    std::lock_guard<std::recursive_mutex> lock(storeMutex_);
+    std::shared_lock<std::shared_mutex> repoLock(repoMutex_);
     std::vector<std::wstring> paths;
     WIN32_FIND_DATAW ffd;
     HANDLE hFind = FindFirstFileW((snapDir_ + L"\\*").c_str(), &ffd);
@@ -546,20 +557,20 @@ static std::vector<SnapshotInfo> ScanDirForVersions(const std::wstring& dir)
 
 std::vector<SnapshotInfo> SnapshotStore::GetVersions(const std::wstring& fullPath)
 {
-    std::lock_guard<std::recursive_mutex> lock(storeMutex_);
+    std::shared_lock<std::shared_mutex> repoLock(repoMutex_);
     return ScanDirForVersions(RelToSnapDir(PathToRel(fullPath)));
 }
 
 std::vector<SnapshotInfo> SnapshotStore::GetVersionsFromDir(const std::wstring& snapDir)
 {
-    std::lock_guard<std::recursive_mutex> lock(storeMutex_);
+    std::shared_lock<std::shared_mutex> repoLock(repoMutex_);
     return ScanDirForVersions(snapDir);
 }
 
 std::vector<SnapshotInfo> SnapshotStore::GetBranchVersions(
     const std::wstring& fullPath, const std::string& branchPath)
 {
-    std::lock_guard<std::recursive_mutex> lock(storeMutex_);
+    std::shared_lock<std::shared_mutex> repoLock(repoMutex_);
     std::wstring dir = ResolveBranchDir(RelToSnapDir(PathToRel(fullPath)), branchPath);
     if (dir.empty()) return {};
     return ScanDirForVersions(dir);
@@ -568,7 +579,8 @@ std::vector<SnapshotInfo> SnapshotStore::GetBranchVersions(
 std::vector<uint8_t> SnapshotStore::GetContent(const std::wstring& fullPath,
                                                 int version)
 {
-    std::lock_guard<std::recursive_mutex> lock(storeMutex_);
+    std::shared_lock<std::shared_mutex> repoLock(repoMutex_);
+    std::lock_guard<std::recursive_mutex> pathLock(StripeMutex(fullPath));
     std::vector<uint8_t> data;
     if (!ReconstructVersionToMemoryLocked(fullPath, version, data))
         return {};
@@ -645,7 +657,8 @@ static void RebaseBranchTree(const std::wstring& brDir, int newBaseVer)
 
 bool SnapshotStore::RebaseChain(const std::wstring& fullPath, int curVer, int keep)
 {
-    std::lock_guard<std::recursive_mutex> lock(storeMutex_);
+    std::shared_lock<std::shared_mutex> repoLock(repoMutex_);
+    std::lock_guard<std::recursive_mutex> pathLock(StripeMutex(fullPath));
     if (curVer <= 0 || keep < 1) return true;
     if (keep > curVer) keep = curVer; ///< 保留所有版本
 
@@ -713,7 +726,8 @@ bool SnapshotStore::CopyToBranch(const std::wstring& fullPath,
                                   int fromVer,
                                   const std::string& branchName)
 {
-    std::lock_guard<std::recursive_mutex> lock(storeMutex_);
+    std::shared_lock<std::shared_mutex> repoLock(repoMutex_);
+    std::lock_guard<std::recursive_mutex> pathLock(StripeMutex(fullPath));
     std::wstring snapDir = RelToSnapDir(PathToRel(fullPath));
     auto vers = ScanDirForVersions(snapDir);
     if (vers.empty()) return false;
@@ -746,7 +760,7 @@ bool SnapshotStore::ProbeBranchRange(const std::wstring& fullPath,
                                       const std::string& branchName,
                                       int& outMinVer, int& outMaxVer)
 {
-    std::lock_guard<std::recursive_mutex> lock(storeMutex_);
+    std::shared_lock<std::shared_mutex> repoLock(repoMutex_);
     std::wstring branchDir = BranchDir(fullPath, branchName);
     DWORD attr = GetFileAttributesW(branchDir.c_str());
     if (attr == INVALID_FILE_ATTRIBUTES || !(attr & FILE_ATTRIBUTE_DIRECTORY))
@@ -768,7 +782,8 @@ bool SnapshotStore::PromoteBranch(const std::wstring& fullPath,
                                    const std::string& branchName,
                                    int forkPoint)
 {
-    std::lock_guard<std::recursive_mutex> lock(storeMutex_);
+    std::shared_lock<std::shared_mutex> repoLock(repoMutex_);
+    std::lock_guard<std::recursive_mutex> pathLock(StripeMutex(fullPath));
     std::wstring branchDir = BranchDir(fullPath, branchName);
     DWORD attr = GetFileAttributesW(branchDir.c_str());
     if (attr == INVALID_FILE_ATTRIBUTES || !(attr & FILE_ATTRIBUTE_DIRECTORY))
@@ -848,7 +863,8 @@ bool SnapshotStore::PromoteBranch(const std::wstring& fullPath,
 bool SnapshotStore::DeleteBranch(const std::wstring& fullPath,
                                   const std::string& branchName)
 {
-    std::lock_guard<std::recursive_mutex> lock(storeMutex_);
+    std::shared_lock<std::shared_mutex> repoLock(repoMutex_);
+    std::lock_guard<std::recursive_mutex> pathLock(StripeMutex(fullPath));
     std::wstring branchDir = BranchDir(fullPath, branchName);
     DWORD attr = GetFileAttributesW(branchDir.c_str());
     if (attr == INVALID_FILE_ATTRIBUTES || !(attr & FILE_ATTRIBUTE_DIRECTORY))
@@ -862,7 +878,8 @@ bool SnapshotStore::DeleteBranch(const std::wstring& fullPath,
 void SnapshotStore::DeleteVersions(const std::wstring& fullPath,
                                     int fromVer)
 {
-    std::lock_guard<std::recursive_mutex> lock(storeMutex_);
+    std::shared_lock<std::shared_mutex> repoLock(repoMutex_);
+    std::lock_guard<std::recursive_mutex> pathLock(StripeMutex(fullPath));
     std::wstring snapDir = RelToSnapDir(PathToRel(fullPath));
     auto vers = ScanDirForVersions(snapDir);
     for (const auto& si : vers) {
@@ -873,12 +890,13 @@ void SnapshotStore::DeleteVersions(const std::wstring& fullPath,
 
 std::wstring SnapshotStore::GetSnapshotDir(const std::wstring& fullPath) const
 {
+    std::shared_lock<std::shared_mutex> repoLock(repoMutex_);
     return RelToSnapDir(PathToRel(fullPath));
 }
 
 std::vector<std::wstring> SnapshotStore::ListBranchesFromDir(const std::wstring& snapDir) const
 {
-    std::lock_guard<std::recursive_mutex> lock(storeMutex_);
+    std::shared_lock<std::shared_mutex> repoLock(repoMutex_);
     std::vector<std::wstring> names;
     std::wstring brDir = snapDir + L"\\.branches";
     if (!DirExists(brDir)) return names;
@@ -899,14 +917,15 @@ std::vector<std::wstring> SnapshotStore::ListBranchesFromDir(const std::wstring&
 bool SnapshotStore::BranchExists(const std::wstring& fullPath,
                                  const std::string& branchName) const
 {
-    std::lock_guard<std::recursive_mutex> lock(storeMutex_);
+    std::shared_lock<std::shared_mutex> repoLock(repoMutex_);
     return DirExists(BranchDir(fullPath, branchName));
 }
 
 bool SnapshotStore::DeleteTrackedFile(const std::wstring& fullPath)
 {
-    std::lock_guard<std::recursive_mutex> lock(storeMutex_);
-    std::wstring snapDir = GetSnapshotDir(fullPath);
+    std::shared_lock<std::shared_mutex> repoLock(repoMutex_);
+    std::lock_guard<std::recursive_mutex> pathLock(StripeMutex(fullPath));
+    std::wstring snapDir = RelToSnapDir(PathToRel(fullPath));
     if (!DirExists(snapDir)) return false;
     return RemoveDirRecursive(snapDir);
 }

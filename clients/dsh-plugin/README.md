@@ -29,7 +29,7 @@ Start-Service fssentryd
 
 ```powershell
 # DeepSeek Harness 桌面端（固定版本）
-dsh plugin --profile desktop add "github:Rycbartbad/fssentry#v0.13.0"
+dsh plugin --profile desktop add "github:Rycbartbad/fssentry#v0.13.1"
 
 # 或追踪最新主干（之后可直接 dsh plugin --profile desktop update dsh-plugin-fssentry）
 dsh plugin --profile desktop add "github:Rycbartbad/fssentry"

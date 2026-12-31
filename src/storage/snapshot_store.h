@@ -8,8 +8,10 @@
 ///     v2.delta          ← v1→v2 二进制增量
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <mutex>
+#include <shared_mutex>
 #include <string>
 #include <vector>
 
@@ -129,13 +131,23 @@ public:
     /// @brief 运行期切换快照仓库路径（自动创建 snapshots 目录）
     bool SetRepoPath(const std::wstring& newRepoPath);
 
-    const std::wstring& RepoPath() const { return repoPath_; }
-    const std::wstring& SnapshotsPath() const { return snapDir_; }
+    std::wstring RepoPath() const {
+        std::shared_lock<std::shared_mutex> lk(repoMutex_);
+        return repoPath_;
+    }
+    std::wstring SnapshotsPath() const {
+        std::shared_lock<std::shared_mutex> lk(repoMutex_);
+        return snapDir_;
+    }
 
 private:
-    mutable std::recursive_mutex storeMutex_;
+    static constexpr size_t kPathLockStripes = 64;
+    mutable std::shared_mutex repoMutex_;
+    mutable std::array<std::recursive_mutex, kPathLockStripes> pathStripes_;
     std::wstring repoPath_;
     std::wstring snapDir_;
+
+    std::recursive_mutex& StripeMutex(const std::wstring& fullPath) const;
 
     bool ReconstructVersionToMemoryLocked(const std::wstring& fullPath,
                                           int version,
