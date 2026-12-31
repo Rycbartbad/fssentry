@@ -8,6 +8,7 @@
 #include "capture/process_tracker.h"
 #include "common/encoding.h"
 #include "common/fs_utils.h"
+#include "common/path_utils.h"
 #include "daemon/pipe_server.h"
 #include "daemon/sentry_service.h"
 #include "daemon/win_backend.h"
@@ -22,10 +23,12 @@
 #include <cstdio>
 #include <fstream>
 #include <iostream>
+#include <mutex>
 #include <sddl.h>
 #include <shellapi.h>
 #include <sstream>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 using namespace fssentry;
@@ -288,40 +291,74 @@ static int RunDaemonCore(const DaemonOptions& opts, std::atomic<bool>& runningFl
         std::cerr << "警告: 无法写入运行期发现文件 " << ToUtf8(cfg.runtimeFile) << std::endl;
     }
 
+    // 仅追踪实际发生过写入/修改/重命名的路径，防止只读文件的 Close (opcode 66) 触发大量噪声快照
+    std::mutex writtenMutex;
+    std::unordered_set<std::wstring> writtenPaths;
+
     EtwCapture capture;
     capture.SetEventCallback([&](const EventInfo& info) {
         if (info.opcode == 0 || info.opcode == 32 || info.opcode == 35) return;
 
-        NoiseEvent ne;
-        ne.timestampMs = GetTickCount64();
-        ne.pid = info.pid;
-        ne.opcode = info.opcode;
-        ne.processName = info.processName;
-        ne.path = info.path;
-        ne.fileSize = info.fileSize;
-        ne.hasFileSize = info.hasFileSize;
+        // 仅对实际修改类操作（Write=68, SetInfo=69, Rename=71, Delete=70）及已写脏句柄的 Close/Cleanup(66/65) 进行快照与噪声评估
+        bool isModifyOp = (info.opcode == 68 || info.opcode == 69 || info.opcode == 71);
+        bool isDeleteOp = (info.opcode == 70);
+        bool isCloseOp  = (info.opcode == 65 || info.opcode == 66);
 
-        auto cand = noiseDetector.ObserveEvent(ne);
-        if (cand.decision == NoiseDecision::AutoMute && !cand.suggestedPattern.empty()) {
-            backend.ApplyAutoMutedPattern(ToWide(cand.suggestedPattern));
-            std::ostringstream ev;
-            ev << "\"id\":" << JsonQuote(cand.id)
-               << ",\"pattern\":" << JsonQuote(cand.suggestedPattern)
-               << ",\"score\":" << cand.score;
-            eventBus.Publish("noise.auto_muted", ev.str());
-            return;
-        }
-        if (cand.decision == NoiseDecision::Suggest && !cand.suggestedPattern.empty()) {
-            std::ostringstream ev;
-            ev << "\"id\":" << JsonQuote(cand.id)
-               << ",\"pattern\":" << JsonQuote(cand.suggestedPattern)
-               << ",\"score\":" << cand.score;
-            eventBus.Publish("noise.suggested", ev.str());
+        bool shouldSnapshot = false;
+        if (isModifyOp) {
+            std::wstring key = NormalizePathKey(info.path);
+            {
+                std::lock_guard<std::mutex> lk(writtenMutex);
+                if (writtenPaths.size() > 8192) {
+                    writtenPaths.clear();
+                }
+                writtenPaths.insert(std::move(key));
+            }
+            shouldSnapshot = true;
+        } else if (isCloseOp) {
+            std::wstring key = NormalizePathKey(info.path);
+            std::lock_guard<std::mutex> lk(writtenMutex);
+            auto it = writtenPaths.find(key);
+            if (it != writtenPaths.end()) {
+                writtenPaths.erase(it);
+                shouldSnapshot = true;
+            }
         }
 
-        if (info.opcode == 66 || info.opcode == 68 || info.opcode == 69) {
-            worker.Enqueue(info.path, info.timestamp);
+        // 只读打开/读取/关闭事件不触发快照，也不污染噪声候选队列
+        if (shouldSnapshot || isDeleteOp) {
+            NoiseEvent ne;
+            ne.timestampMs = GetTickCount64();
+            ne.pid = info.pid;
+            ne.opcode = info.opcode;
+            ne.processName = info.processName;
+            ne.path = info.path;
+            ne.fileSize = info.fileSize;
+            ne.hasFileSize = info.hasFileSize;
+
+            auto cand = noiseDetector.ObserveEvent(ne);
+            if (cand.decision == NoiseDecision::AutoMute && !cand.suggestedPattern.empty()) {
+                backend.ApplyAutoMutedPattern(ToWide(cand.suggestedPattern));
+                std::ostringstream ev;
+                ev << "\"id\":" << JsonQuote(cand.id)
+                   << ",\"pattern\":" << JsonQuote(cand.suggestedPattern)
+                   << ",\"score\":" << cand.score;
+                eventBus.Publish("noise.auto_muted", ev.str());
+                return;
+            }
+            if (cand.decision == NoiseDecision::Suggest && !cand.suggestedPattern.empty()) {
+                std::ostringstream ev;
+                ev << "\"id\":" << JsonQuote(cand.id)
+                   << ",\"pattern\":" << JsonQuote(cand.suggestedPattern)
+                   << ",\"score\":" << cand.score;
+                eventBus.Publish("noise.suggested", ev.str());
+            }
+
+            if (shouldSnapshot) {
+                worker.Enqueue(info.path, info.timestamp);
+            }
         }
+
         std::ostringstream ev;
         ev << "\"timestamp\":" << info.timestamp
            << ",\"pid\":" << info.pid

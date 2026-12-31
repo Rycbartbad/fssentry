@@ -45,6 +45,10 @@ public:
 
     virtual ServiceStatus GetStatus() = 0;
     virtual bool ReloadConfig(const std::string& configPath, size_t& outProcessCount) = 0;
+    virtual bool SetRepoPath(const std::string& /*newRepoPath*/,
+                             std::string& /*outResolvedPath*/,
+                             size_t& /*outTrackedFiles*/,
+                             std::string& /*outErr*/) { return false; }
     virtual std::vector<TrackedFileSummary> ListFiles(const std::string& prefix) = 0;
     virtual std::vector<VersionEntry> ListVersions(const std::string& path,
                                                    const std::string& branch) = 0;
@@ -89,6 +93,7 @@ public:
 private:
     RpcResponse HandleStatusGet(const RpcRequest& req);
     RpcResponse HandleConfigReload(const RpcRequest& req);
+    RpcResponse HandleConfigSetRepoPath(const RpcRequest& req);
     RpcResponse HandleTreeList(const RpcRequest& req);
     RpcResponse HandleVersionList(const RpcRequest& req);
     RpcResponse HandleVersionShow(const RpcRequest& req);

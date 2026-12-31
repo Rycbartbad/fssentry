@@ -25,6 +25,10 @@ public:
 
     ServiceStatus GetStatus() override;
     bool ReloadConfig(const std::string& configPath, size_t& outProcessCount) override;
+    bool SetRepoPath(const std::string& newRepoPath,
+                     std::string& outResolvedPath,
+                     size_t& outTrackedFiles,
+                     std::string& outErr) override;
     std::vector<TrackedFileSummary> ListFiles(const std::string& prefix) override;
     std::vector<VersionEntry> ListVersions(const std::string& path,
                                            const std::string& branch) override;

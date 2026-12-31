@@ -71,6 +71,57 @@ bool WinSentryBackend::ReloadConfig(const std::string& configPath, size_t& outPr
     return true;
 }
 
+bool WinSentryBackend::SetRepoPath(const std::string& newRepoPath,
+                                   std::string& outResolvedPath,
+                                   size_t& outTrackedFiles,
+                                   std::string& outErr)
+{
+    if (newRepoPath.empty()) {
+        outErr = "Repository path cannot be empty";
+        return false;
+    }
+
+    AppConfig probe = LoadDefaultConfig();
+    probe.repoPath = ToWide(newRepoPath);
+    ExpandConfigEnvVars(probe);
+
+    if (!store_.SetRepoPath(probe.repoPath)) {
+        outErr = "Cannot create or access repository directory: " + ToUtf8(probe.repoPath);
+        return false;
+    }
+
+    verTracker_.Clear();
+    auto tracked = store_.ListTrackedPaths();
+    for (const auto& p : tracked) {
+        auto versions = store_.GetVersions(p);
+        int vc = static_cast<int>(versions.size());
+        std::string hash;
+        if (vc > 0) {
+            wchar_t tmpDir[MAX_PATH] = {};
+            GetTempPathW(MAX_PATH, tmpDir);
+            std::wstring tmpPath = std::wstring(tmpDir) + L"fssentryd_switch_"
+                                 + std::to_wstring(GetCurrentProcessId()) + L".tmp";
+            if (store_.ReconstructVersion(p, versions.back().version, tmpPath)) {
+                hash = ComputeFileHash(tmpPath);
+                DeleteFileW(tmpPath.c_str());
+            }
+        }
+        verTracker_.SetState(p, vc, hash);
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(cfgMutex_);
+        config_.repoPath = ToWide(newRepoPath);
+        if (!defaultConfigPath_.empty()) {
+            SaveConfigToFile(defaultConfigPath_, config_);
+        }
+    }
+
+    outResolvedPath = ToUtf8(store_.RepoPath());
+    outTrackedFiles = tracked.size();
+    return true;
+}
+
 std::vector<TrackedFileSummary> WinSentryBackend::ListFiles(const std::string& prefix)
 {
     auto paths = store_.ListTrackedPaths();

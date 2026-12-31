@@ -143,6 +143,23 @@ SnapshotStore::SnapshotStore(const std::wstring& repoPath)
     MakeDir(snapDir_);
 }
 
+bool SnapshotStore::SetRepoPath(const std::wstring& newRepoPath)
+{
+    if (newRepoPath.empty()) return false;
+    std::wstring clean = newRepoPath;
+    while (clean.size() > 3 && (clean.back() == L'\\' || clean.back() == L'/')) {
+        clean.pop_back();
+    }
+    std::wstring nextSnap = clean + L"\\snapshots";
+    if (!MakeDir(nextSnap)) {
+        return false;
+    }
+    std::lock_guard<std::recursive_mutex> lock(storeMutex_);
+    repoPath_ = std::move(clean);
+    snapDir_  = std::move(nextSnap);
+    return true;
+}
+
 std::wstring SnapshotStore::RelToSnapDir(const std::wstring& relPath) const
 {
     return snapDir_ + L"\\" + relPath;

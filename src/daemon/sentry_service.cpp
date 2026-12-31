@@ -41,6 +41,7 @@ void SentryService::RegisterHandlers(RpcDispatcher& dispatcher)
 {
     dispatcher.Register("status.get",      [this](const RpcRequest& r) { return HandleStatusGet(r); });
     dispatcher.Register("config.reload",   [this](const RpcRequest& r) { return HandleConfigReload(r); });
+    dispatcher.Register("config.set_repo_path", [this](const RpcRequest& r) { return HandleConfigSetRepoPath(r); });
     dispatcher.Register("tree.list",       [this](const RpcRequest& r) { return HandleTreeList(r); });
     dispatcher.Register("version.list",    [this](const RpcRequest& r) { return HandleVersionList(r); });
     dispatcher.Register("version.show",    [this](const RpcRequest& r) { return HandleVersionShow(r); });
@@ -84,6 +85,25 @@ RpcResponse SentryService::HandleConfigReload(const RpcRequest& req)
     }
     std::ostringstream oss;
     oss << "{\"reloaded\":true,\"process_count\":" << procCount << "}";
+    return RpcResponse::Success(req.id, oss.str());
+}
+
+RpcResponse SentryService::HandleConfigSetRepoPath(const RpcRequest& req)
+{
+    std::string repoPath = req.GetString("repo_path");
+    if (repoPath.empty()) {
+        return RpcResponse::Error(req.id, -32602, "Missing required param: repo_path");
+    }
+    std::string resolved;
+    size_t tracked = 0;
+    std::string err;
+    if (!backend_.SetRepoPath(repoPath, resolved, tracked, err)) {
+        return RpcResponse::Error(req.id, -32005, err.empty() ? "Failed to change repository path" : err);
+    }
+    std::ostringstream oss;
+    oss << "{\"repo_path\":" << JsonQuote(resolved)
+        << ",\"tracked_files\":" << tracked
+        << ",\"saved\":true}";
     return RpcResponse::Success(req.id, oss.str());
 }
 

@@ -126,6 +126,9 @@ public:
     /// @brief 删除单个文件的全部快照与分支目录
     bool DeleteTrackedFile(const std::wstring& fullPath);
 
+    /// @brief 运行期切换快照仓库路径（自动创建 snapshots 目录）
+    bool SetRepoPath(const std::wstring& newRepoPath);
+
     const std::wstring& RepoPath() const { return repoPath_; }
     const std::wstring& SnapshotsPath() const { return snapDir_; }
 

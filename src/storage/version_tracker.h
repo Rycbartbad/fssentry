@@ -36,6 +36,9 @@ public:
     /// @param hash      最新快照的 hash
     void SetState(const std::wstring& path, int vc, const std::string& hash);
 
+    /// @brief 清空内存态版本缓存（切换快照仓库时调用）
+    void Clear();
+
     /// @brief 规范化路径键（统一反斜杠与小写，适配 Windows 大小写不敏感）
     static std::wstring NormalizeKey(const std::wstring& path);
 

@@ -203,6 +203,11 @@ export function createFssentryWebHandler(client, options = {}) {
         sendJson(res, 200, await client.reloadConfig(body.config_path || ''));
         return;
       }
+      if (method === 'POST' && pathname === '/api/config/repo') {
+        const body = await readJsonBody(req);
+        sendJson(res, 200, await client.setRepoPath(String(body.repo_path || '')));
+        return;
+      }
       if (method === 'GET' && pathname === '/api/files') {
         const prefix = url.searchParams.get('prefix') || '';
         sendJson(res, 200, await client.listFiles(prefix));

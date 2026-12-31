@@ -18,10 +18,12 @@
 #include <cwctype>
 #include <iostream>
 #include <map>
+#include <mutex>
 #include <queue>
 #include <set>
 #include <shellapi.h>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 using namespace fssentry;
@@ -169,13 +171,34 @@ int main()
         ReleaseSRWLockExclusive(&g_queueLock);
     });
 
+    std::mutex writtenMutex;
+    std::unordered_set<std::wstring> writtenPaths;
+
     EtwCapture capture;
     capture.SetEventCallback([&](const EventInfo& info) {
         // 跳过 Name 事件
         if (info.opcode == 0 || info.opcode == 32 || info.opcode == 35) return;
 
-        // Write / Close / SetInfo 事件投递至异步快照线程，不阻塞 ETW 回调
-        if (info.opcode == 66 || info.opcode == 68 || info.opcode == 69) {
+        // 仅对实际写入/修改（68/69/71）及写脏句柄关闭（65/66）投递快照，避免只读文件 Close 产生噪声
+        bool shouldSnapshot = false;
+        if (info.opcode == 68 || info.opcode == 69 || info.opcode == 71) {
+            std::wstring key = NormalizePathKey(info.path);
+            {
+                std::lock_guard<std::mutex> lk(writtenMutex);
+                if (writtenPaths.size() > 8192) writtenPaths.clear();
+                writtenPaths.insert(std::move(key));
+            }
+            shouldSnapshot = true;
+        } else if (info.opcode == 65 || info.opcode == 66) {
+            std::wstring key = NormalizePathKey(info.path);
+            std::lock_guard<std::mutex> lk(writtenMutex);
+            auto it = writtenPaths.find(key);
+            if (it != writtenPaths.end()) {
+                writtenPaths.erase(it);
+                shouldSnapshot = true;
+            }
+        }
+        if (shouldSnapshot) {
             snapshotWorker.Enqueue(info.path, info.timestamp);
         }
 

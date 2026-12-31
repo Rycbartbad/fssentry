@@ -51,8 +51,8 @@ Start-Service fssentryd
 # Query via unprivileged thin CLI (standard user)
 .\build\Release\fssentry-cli.exe status
 
-# Connect DeepSeek Harness Desktop / Web plugin directly from GitHub (Structured MD3 directory tree + grouped noise governance)
-dsh plugin --profile desktop add "github:Rycbartbad/fssentry#v0.9.0"
+# Connect DeepSeek Harness Desktop / Web plugin directly from GitHub (Calm MD3 UI, repo switcher & write-only snapshot filter)
+dsh plugin --profile desktop add "github:Rycbartbad/fssentry#v0.10.0"
 # Or track latest master directly (updates via `dsh plugin --profile desktop update dsh-plugin-fssentry`):
 # dsh plugin --profile desktop add "github:Rycbartbad/fssentry"
 ```

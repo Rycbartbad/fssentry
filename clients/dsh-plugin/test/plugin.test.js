@@ -505,7 +505,7 @@ test('DSH browser client bundle (./client) registers left sidebar.panellist + fu
     return acc;
   };
 
-  // 验证全屏主页面与对话视图渲染 100% 纯原生结构化 React 树且无 iframe
+  // 验证全屏主页面与对话视图渲染 100% 纯原生渐进式 MD3 React 树且无 iframe
   for (const slot of [registeredSlots[0], registeredSlots[3]]) {
     const el = slot.component();
     assert.equal(el.type, 'div');
@@ -513,12 +513,11 @@ test('DSH browser client bundle (./client) registers left sidebar.panellist + fu
     const nodes = collectNodes(el);
     assert.equal(nodes.filter((n) => typeof n === 'object' && n.type === 'iframe').length, 0);
     const strings = nodes.filter((n) => typeof n === 'string');
-    assert.ok(strings.includes('文件快照'));
+    assert.ok(strings.includes('快照'));
     assert.ok(strings.includes('噪声治理'));
-    assert.ok(strings.includes('实时事件与进程'));
-    assert.ok(strings.includes('目录树'));
-    assert.ok(strings.includes('仅看工作目录'));
-    assert.ok(strings.includes('仅多版本 (≥2v)'));
+    assert.ok(strings.includes('进程与事件'));
+    assert.ok(strings.includes('工作区快照概览'));
+    assert.ok(strings.includes('修改路径'));
   }
 
   // 验证插件配置页为轻量摘要卡片，且点击「打开全屏快照控制台 →」能调用 layout.selectPanel('fssentry')

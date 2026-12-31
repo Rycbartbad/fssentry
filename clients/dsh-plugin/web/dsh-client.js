@@ -1,11 +1,9 @@
 /**
  * @file dsh-client.js
- * @description DeepSeek Harness 桌面端原生 React UI 插件 — 结构化 Material Design 3 (MD3) 控制台
- *              - 零 iframe、无需外部浏览器，原生渲染在 DSH 桌面端 React DOM 树内
- *              - 左侧导航栏一级入口（sidebar.panellist + main）：一键进入全宽结构化控制台
- *              - 文件快照：智能路径压缩目录树 + 多版本/隐藏系统目录筛选 + 面包屑路径栏 + 宽屏行级 Diff
- *              - 噪声治理：顶部 KPI 概览 + 左侧按进程/按目录分组导航 + 右侧结构化规则列表
- *              - 实时事件与进程：左侧监控进程树管理 + 右侧可按类型筛选的事件流表格
+ * @description DeepSeek Harness 桌面端原生 React UI 插件 — 极简克制的 Material Design 3 (MD3) 控制台
+ *              - 零气泡套气泡：去除嵌套胶囊与多层卡片边框，采用单层 MD3 Tonal Surface 与克制排版
+ *              - 渐进式披露（不平铺轰炸）：默认展示清爽工作区概览与默认折叠的项目目录（自动隐藏系统/缓存噪声），点击文件后再聚焦进入 Diff 与版本抽屉
+ *              - 噪声治理与实时事件：单行紧凑列表，点击行按需展开五维评分明细
  */
 window.__ModuleLoader__.load({
   id: "dsh-plugin-fssentry",
@@ -16,27 +14,25 @@ window.__ModuleLoader__.load({
     var h = React.createElement;
 
     var PANEL_ID = "fssentry";
-    var STYLE_ATTR = "data-fssentry-md3-structured-ui";
+    var STYLE_ATTR = "data-fssentry-md3-calm-ui";
     var MD3_CSS = [
       ".fss-root{",
-      "  --md-seed:#4263eb;",
+      "  --md-seed:#3b5bdb;",
       "  --md-primary:#3b5bdb;",
       "  --md-on-primary:#ffffff;",
-      "  --md-surface:var(--dsw-alias-bg-base,var(--bg-base,#fbfbff));",
-      "  --md-on-surface:var(--dsw-alias-text-primary,var(--dsw-alias-label-primary,#1a1c22));",
-      "  --md-on-surface-variant:var(--dsw-alias-text-secondary,var(--dsw-alias-label-secondary,#5a5f70));",
-      "  --md-surface-lowest:var(--dsw-alias-bg-base,#ffffff);",
-      "  --md-surface-low:color-mix(in srgb,var(--md-seed) 3.2%,var(--md-surface));",
-      "  --md-surface-container:color-mix(in srgb,var(--md-seed) 6.2%,var(--md-surface));",
-      "  --md-surface-high:color-mix(in srgb,var(--md-seed) 10%,var(--md-surface));",
-      "  --md-primary-container:color-mix(in srgb,var(--md-seed) 15%,var(--md-surface));",
-      "  --md-secondary-container:color-mix(in srgb,var(--md-seed) 13%,var(--md-surface));",
-      "  --md-on-secondary-container:#2f49b8;",
-      "  --md-outline-variant:color-mix(in srgb,currentColor 11%,transparent);",
-      "  --md-outline:color-mix(in srgb,currentColor 22%,transparent);",
-      "  --md-green:#146c2e;--md-green-container:rgba(20,108,46,0.12);",
-      "  --md-red:#b3261e;--md-red-container:rgba(179,38,30,0.11);",
-      "  --md-amber:#b45309;--md-amber-container:rgba(180,83,9,0.13);",
+      "  --md-surface:var(--dsw-alias-bg-base,var(--bg-base,#ffffff));",
+      "  --md-on-surface:var(--dsw-alias-text-primary,var(--dsw-alias-label-primary,#1b1c20));",
+      "  --md-on-surface-variant:var(--dsw-alias-text-secondary,var(--dsw-alias-label-secondary,#5f6368));",
+      "  --md-surface-low:color-mix(in srgb,var(--md-seed) 2.5%,var(--md-surface));",
+      "  --md-surface-container:color-mix(in srgb,var(--md-seed) 5.5%,var(--md-surface));",
+      "  --md-surface-high:color-mix(in srgb,var(--md-seed) 9%,var(--md-surface));",
+      "  --md-secondary-container:color-mix(in srgb,var(--md-seed) 11%,var(--md-surface));",
+      "  --md-on-secondary-container:#2d46b9;",
+      "  --md-hairline:color-mix(in srgb,currentColor 10%,transparent);",
+      "  --md-outline:color-mix(in srgb,currentColor 20%,transparent);",
+      "  --md-green:#137333;--md-green-bg:rgba(19,115,51,0.09);",
+      "  --md-red:#c5221f;--md-red-bg:rgba(197,34,31,0.09);",
+      "  --md-amber:#b06000;--md-amber-bg:rgba(176,96,0,0.10);",
       "  --md-ease:cubic-bezier(0.2,0,0,1);",
       "  display:flex;flex-direction:column;width:100%;height:100%;min-height:0;min-width:0;",
       "  color:var(--md-on-surface);background:var(--md-surface);",
@@ -45,178 +41,129 @@ window.__ModuleLoader__.load({
       "}",
       "[data-theme='dark'] .fss-root,.dark .fss-root,[data-color-scheme='dark'] .fss-root{",
       "  --md-seed:#8ea7ff;--md-primary:#9fb5ff;--md-on-primary:#102057;--md-on-secondary-container:#c7d4ff;",
-      "  --md-green:#74d99f;--md-green-container:rgba(116,217,159,0.14);",
-      "  --md-red:#ff8a80;--md-red-container:rgba(255,138,128,0.14);",
-      "  --md-amber:#f6b756;--md-amber-container:rgba(246,183,86,0.15);",
+      "  --md-green:#81c995;--md-green-bg:rgba(129,201,149,0.12);",
+      "  --md-red:#f28b82;--md-red-bg:rgba(242,139,130,0.12);",
+      "  --md-amber:#fdd663;--md-amber-bg:rgba(253,214,99,0.12);",
       "}",
       ".fss-root *{box-sizing:border-box;}",
 
-      /* MD3 Top App Bar */
-      ".fss-appbar{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 20px 12px;flex-wrap:wrap;flex-shrink:0;}",
-      ".fss-appbar-left{display:flex;align-items:center;gap:14px;flex-wrap:wrap;min-width:0;}",
-      ".fss-brand-tile{width:36px;height:36px;border-radius:12px;background:var(--md-primary-container);color:var(--md-primary);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;}",
-      ".fss-title{margin:0;font-size:19px;font-weight:600;letter-spacing:-0.015em;line-height:1.2;}",
+      /* Calm Flat MD3 Top Bar with Underline Tabs */
+      ".fss-topbar{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 24px;height:52px;border-bottom:1px solid var(--md-hairline);flex-shrink:0;}",
+      ".fss-topbar-left{display:flex;align-items:center;gap:24px;height:100%;min-width:0;}",
+      ".fss-title{margin:0;font-size:15px;font-weight:600;letter-spacing:-0.01em;white-space:nowrap;}",
+      ".fss-tabs{display:flex;align-items:stretch;gap:4px;height:100%;}",
+      ".fss-tab{position:relative;border:none;background:transparent;color:var(--md-on-surface-variant);padding:0 12px;font:inherit;font-size:13px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:color .15s var(--md-ease);white-space:nowrap;}",
+      ".fss-tab:hover{color:var(--md-on-surface);}",
+      ".fss-tab.active{color:var(--md-primary);font-weight:600;}",
+      ".fss-tab.active::after{content:'';position:absolute;left:10px;right:10px;bottom:0;height:2.5px;border-radius:2px 2px 0 0;background:var(--md-primary);}",
+      ".fss-tab-num{font-size:12px;font-weight:500;opacity:.7;font-variant-numeric:tabular-nums;}",
+      ".fss-tab.active .fss-tab-num{opacity:1;}",
 
-      /* MD3 Outlined Segmented Button */
-      ".fss-seg{display:inline-flex;align-items:stretch;border:1px solid var(--md-outline);border-radius:9999px;overflow:hidden;background:var(--md-surface-lowest);flex-shrink:0;}",
-      ".fss-seg-btn{border:none;border-right:1px solid var(--md-outline);background:transparent;color:var(--md-on-surface);height:36px;padding:0 15px;font:inherit;font-size:13px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:7px;transition:background .16s var(--md-ease),color .16s var(--md-ease);white-space:nowrap;}",
-      ".fss-seg-btn:last-child{border-right:none;}",
-      ".fss-seg-btn:hover:not(.active){background:var(--md-surface-container);}",
-      ".fss-seg-btn.active{background:var(--md-secondary-container);color:var(--md-on-secondary-container);font-weight:600;}",
-      ".fss-seg.sm .fss-seg-btn{height:30px;padding:0 11px;font-size:12px;}",
-
-      /* MD3 Badges & Chips */
-      ".fss-badge{font-size:11px;min-width:20px;height:20px;padding:0 6px;border-radius:9999px;background:var(--md-surface-high);color:var(--md-on-surface-variant);font-weight:600;display:inline-flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums;flex-shrink:0;}",
-      ".fss-seg-btn.active .fss-badge{background:var(--md-primary);color:var(--md-on-primary);}",
-      ".fss-badge.warn{background:var(--md-amber-container);color:var(--md-amber);}",
-      ".fss-badge.live{background:var(--md-green-container);color:var(--md-green);}",
-      ".fss-badge.err{background:var(--md-red-container);color:var(--md-red);}",
       ".fss-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}",
-      ".fss-chip{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px;border-radius:9999px;font-size:12px;font-weight:500;background:var(--md-surface-container);color:var(--md-on-surface-variant);white-space:nowrap;border:1px solid transparent;transition:background .15s var(--md-ease),border-color .15s var(--md-ease);}",
-      ".fss-chip.online{background:var(--md-green-container);color:var(--md-green);}",
-      ".fss-chip.offline{background:var(--md-red-container);color:var(--md-red);}",
-      ".fss-chip.filter{cursor:pointer;background:transparent;border-color:var(--md-outline);color:var(--md-on-surface);height:28px;padding:0 10px;font-size:12px;}",
-      ".fss-chip.filter:hover{background:var(--md-surface-container);}",
-      ".fss-chip.filter.active{background:var(--md-secondary-container);border-color:transparent;color:var(--md-on-secondary-container);font-weight:600;}",
-      ".fss-dot{width:8px;height:8px;border-radius:50%;background:currentColor;flex-shrink:0;}",
+      ".fss-status-txt{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--md-on-surface-variant);margin-right:4px;}",
+      ".fss-status-txt.online{color:var(--md-green);}",
+      ".fss-status-txt.offline{color:var(--md-red);}",
+      ".fss-dot{width:7px;height:7px;border-radius:50%;background:currentColor;flex-shrink:0;}",
 
-      /* MD3 Buttons */
-      ".fss-btn{border:1px solid var(--md-outline);background:transparent;color:var(--md-on-surface);height:34px;padding:0 14px;border-radius:9999px;font:inherit;font-size:12.5px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:background .15s var(--md-ease),box-shadow .15s var(--md-ease),transform .1s var(--md-ease);white-space:nowrap;}",
-      ".fss-btn:hover:not(:disabled){background:var(--md-surface-container);}",
-      ".fss-btn:active:not(:disabled){transform:scale(0.98);}",
+      /* Restrained MD3 Buttons (Only primary action is filled pill) */
+      ".fss-btn{border:none;background:transparent;color:var(--md-on-surface-variant);height:32px;padding:0 12px;border-radius:8px;font:inherit;font-size:12.5px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:background .14s var(--md-ease),color .14s var(--md-ease);white-space:nowrap;}",
+      ".fss-btn:hover:not(:disabled){background:var(--md-surface-container);color:var(--md-on-surface);}",
       ".fss-btn:disabled{opacity:.38;cursor:not-allowed;}",
-      ".fss-btn.sm{height:28px;padding:0 11px;font-size:12px;}",
-      ".fss-btn.icon{width:30px;height:30px;padding:0;border-color:transparent;color:var(--md-on-surface-variant);}",
-      ".fss-btn.icon:hover{background:var(--md-surface-high);color:var(--md-on-surface);}",
-      ".fss-btn.tonal{background:var(--md-secondary-container);border-color:transparent;color:var(--md-on-secondary-container);}",
-      ".fss-btn.tonal:hover:not(:disabled){background:var(--md-primary-container);}",
-      ".fss-btn.filled{background:var(--md-primary);border-color:transparent;color:var(--md-on-primary);}",
-      ".fss-btn.filled:hover:not(:disabled){box-shadow:0 2px 8px rgba(66,99,235,0.34);filter:brightness(1.05);}",
-      ".fss-btn.ok{background:var(--md-green-container);border-color:transparent;color:var(--md-green);}",
-      ".fss-btn.warn{background:var(--md-amber-container);border-color:transparent;color:var(--md-amber);}",
-      ".fss-btn.text-danger{background:transparent;border-color:transparent;color:var(--md-red);}",
-      ".fss-btn.text-danger:hover:not(:disabled){background:var(--md-red-container);}",
+      ".fss-btn.sm{height:27px;padding:0 9px;font-size:12px;}",
+      ".fss-btn.outlined{border:1px solid var(--md-outline);color:var(--md-on-surface);}",
+      ".fss-btn.filled{background:var(--md-primary);color:var(--md-on-primary);border-radius:9999px;padding:0 16px;}",
+      ".fss-btn.filled:hover:not(:disabled){filter:brightness(1.06);background:var(--md-primary);color:var(--md-on-primary);}",
+      ".fss-btn.tonal{background:var(--md-secondary-container);color:var(--md-on-secondary-container);border-radius:8px;padding:0 12px;}",
+      ".fss-btn.danger{color:var(--md-red);}",
+      ".fss-btn.danger:hover:not(:disabled){background:var(--md-red-bg);color:var(--md-red);}",
+      ".fss-btn.ok{color:var(--md-green);}",
+      ".fss-btn.ok:hover:not(:disabled){background:var(--md-green-bg);color:var(--md-green);}",
+      ".fss-btn.warn{color:var(--md-amber);}",
+      ".fss-btn.warn:hover:not(:disabled){background:var(--md-amber-bg);color:var(--md-amber);}",
 
-      /* MD3 Search & Inputs */
-      ".fss-search-wrap{position:relative;display:flex;align-items:center;flex:1;min-width:0;}",
-      ".fss-search-ico{position:absolute;left:12px;color:var(--md-on-surface-variant);pointer-events:none;display:inline-flex;}",
-      ".fss-search{width:100%;height:36px;border-radius:9999px;border:1px solid transparent;background:var(--md-surface-high);color:var(--md-on-surface);padding:0 12px 0 36px;font:inherit;font-size:12.5px;outline:none;transition:background .15s var(--md-ease),border-color .15s var(--md-ease),box-shadow .15s var(--md-ease);}",
-      ".fss-search:focus{background:var(--md-surface-lowest);border-color:var(--md-primary);box-shadow:0 0 0 2px var(--md-primary-container);}",
-      ".fss-input,.fss-select{height:32px;border-radius:9999px;background:var(--md-surface-high);color:var(--md-on-surface);border:1px solid transparent;padding:0 12px;font:inherit;font-size:12px;outline:none;min-width:0;}",
-      ".fss-input:focus,.fss-select:focus{border-color:var(--md-primary);background:var(--md-surface-lowest);}",
+      /* Quiet Inputs */
+      ".fss-search-wrap{position:relative;display:flex;align-items:center;}",
+      ".fss-search-ico{position:absolute;left:10px;color:var(--md-on-surface-variant);pointer-events:none;display:inline-flex;}",
+      ".fss-search{width:100%;height:34px;border-radius:8px;border:1px solid transparent;background:var(--md-surface-container);color:var(--md-on-surface);padding:0 10px 0 32px;font:inherit;font-size:12.5px;outline:none;transition:background .14s,border-color .14s;}",
+      ".fss-search:focus{background:var(--md-surface);border-color:var(--md-primary);}",
+      ".fss-input,.fss-select{height:30px;border-radius:8px;background:var(--md-surface-container);color:var(--md-on-surface);border:1px solid transparent;padding:0 10px;font:inherit;font-size:12px;outline:none;}",
+      ".fss-input:focus,.fss-select:focus{border-color:var(--md-primary);background:var(--md-surface);}",
 
-      /* MD3 Banners */
-      ".fss-banner{margin:0 20px 10px;padding:9px 16px;border-radius:16px;font-size:12.5px;display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--md-surface-container);flex-shrink:0;}",
-      ".fss-banner.ok{background:var(--md-green-container);color:var(--md-green);}",
-      ".fss-banner.err{background:var(--md-red-container);color:var(--md-red);}",
-      ".fss-banner.warn{background:var(--md-amber-container);color:var(--md-amber);}",
+      /* Inline Flat Notification / Confirmation Strip */
+      ".fss-strip{padding:8px 24px;font-size:12.5px;border-bottom:1px solid var(--md-hairline);display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--md-surface-low);flex-shrink:0;}",
+      ".fss-strip.ok{background:var(--md-green-bg);color:var(--md-green);}",
+      ".fss-strip.err{background:var(--md-red-bg);color:var(--md-red);}",
+      ".fss-strip.warn{background:var(--md-amber-bg);color:var(--md-amber);}",
 
-      /* Structured Layouts */
-      ".fss-body{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column;overflow:hidden;}",
-      ".fss-grid{display:grid;grid-template-columns:316px 234px minmax(0,1fr);gap:12px;padding:0 20px 18px;flex:1;min-height:0;min-width:0;overflow:hidden;}",
-      ".fss-split{display:grid;grid-template-columns:288px minmax(0,1fr);gap:12px;padding:0 20px 18px;flex:1;min-height:0;min-width:0;overflow:hidden;}",
-      "@media (max-width:1060px){.fss-grid{grid-template-columns:260px 200px minmax(0,1fr);gap:10px;padding:0 14px 14px;}.fss-split{grid-template-columns:240px minmax(0,1fr);}}",
-      "@media (max-width:760px){.fss-grid{grid-template-columns:1fr;grid-template-rows:220px 180px minmax(0,1fr);}.fss-split{grid-template-columns:1fr;grid-template-rows:200px minmax(0,1fr);}}",
+      /* Clean Flat 2-Pane Split (Zero nested floating boxes) */
+      ".fss-body{flex:1;min-height:0;min-width:0;display:flex;overflow:hidden;}",
+      ".fss-rail{width:272px;flex-shrink:0;display:flex;flex-direction:column;min-height:0;background:var(--md-surface-low);border-right:1px solid var(--md-hairline);}",
+      ".fss-rail-head{padding:12px 14px 10px;border-bottom:1px solid var(--md-hairline);display:flex;flex-direction:column;gap:8px;flex-shrink:0;}",
+      ".fss-rail-scroll{flex:1;min-height:0;overflow-y:auto;padding:8px;}",
+      ".fss-rail-foot{padding:8px 12px;border-top:1px solid var(--md-hairline);display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--md-on-surface-variant);flex-shrink:0;}",
+      ".fss-stage{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;background:var(--md-surface);}",
 
-      ".fss-pane{display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--md-surface-low);border:1px solid var(--md-outline-variant);border-radius:20px;overflow:hidden;}",
-      ".fss-pane-head{padding:12px 14px 10px;flex-shrink:0;display:flex;flex-direction:column;gap:8px;border-bottom:1px solid var(--md-outline-variant);}",
-      ".fss-pane-head-row{display:flex;align-items:center;justify-content:space-between;gap:8px;}",
-      ".fss-pane-title{font-size:13px;font-weight:600;letter-spacing:0.01em;}",
-      ".fss-scroll{flex:1;min-height:0;overflow-y:auto;padding:8px;}",
+      /* Flat Tree & Group Rows (Zero count pills!) */
+      ".fss-row{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:8px;cursor:pointer;user-select:none;transition:background .12s var(--md-ease);min-width:0;}",
+      ".fss-row:hover{background:var(--md-surface-container);}",
+      ".fss-row.active{background:var(--md-secondary-container);color:var(--md-on-secondary-container);}",
+      ".fss-row.active .fss-row-title{font-weight:600;color:var(--md-on-secondary-container);}",
+      ".fss-row-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:500;}",
+      ".fss-row-meta{font-size:11.5px;color:var(--md-on-surface-variant);font-variant-numeric:tabular-nums;flex-shrink:0;}",
+      ".fss-row.active .fss-row-meta{color:var(--md-on-secondary-container);opacity:.85;}",
+      ".fss-chevron{color:var(--md-on-surface-variant);display:inline-flex;transition:transform .14s var(--md-ease);flex-shrink:0;}",
+      ".fss-chevron.open{transform:rotate(90deg);}",
+      ".fss-children{margin-left:14px;padding-left:10px;border-left:1px solid var(--md-hairline);margin-top:2px;margin-bottom:4px;}",
+      ".fss-section-lbl{font-size:11px;font-weight:600;letter-spacing:.03em;color:var(--md-on-surface-variant);padding:10px 10px 4px;text-transform:uppercase;}",
 
-      /* Directory Tree Styles */
-      ".fss-tree-dir{display:flex;align-items:center;gap:6px;padding:7px 9px;border-radius:12px;cursor:pointer;user-select:none;transition:background .13s var(--md-ease);margin-top:2px;}",
-      ".fss-tree-dir:hover{background:var(--md-surface-container);}",
-      ".fss-tree-dir-name{font-size:12.5px;font-weight:600;color:var(--md-on-surface);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0;}",
-      ".fss-tree-file{display:flex;align-items:center;gap:7px;padding:7px 10px;border-radius:12px;cursor:pointer;margin-bottom:2px;transition:background .13s var(--md-ease);}",
-      ".fss-tree-file:hover{background:var(--md-surface-container);}",
-      ".fss-tree-file.active{background:var(--md-secondary-container);}",
-      ".fss-tree-file.active .fss-tree-file-name{color:var(--md-on-secondary-container);font-weight:600;}",
-      ".fss-tree-file-name{font-size:12.5px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0;}",
-      ".fss-tree-chevron{color:var(--md-on-surface-variant);display:inline-flex;transition:transform .15s var(--md-ease);flex-shrink:0;}",
-      ".fss-tree-chevron.open{transform:rotate(90deg);}",
-      ".fss-tree-folder-ico{color:var(--md-primary);display:inline-flex;flex-shrink:0;opacity:.88;}",
-      ".fss-tree-file-ico{color:var(--md-on-surface-variant);display:inline-flex;flex-shrink:0;opacity:.75;}",
-      ".fss-tree-guide{margin-left:13px;padding-left:10px;border-left:1px solid var(--md-outline-variant);}",
+      /* Calm Overview Landing (No visual bombardment on open) */
+      ".fss-overview{flex:1;min-height:0;overflow-y:auto;padding:36px 40px;max-width:860px;}",
+      ".fss-ov-head{margin-bottom:28px;}",
+      ".fss-ov-title{margin:0 0 6px;font-size:22px;font-weight:500;letter-spacing:-0.015em;}",
+      ".fss-ov-sub{font-size:13px;color:var(--md-on-surface-variant);}",
+      ".fss-ov-metrics{display:flex;gap:36px;padding:16px 0 22px;border-bottom:1px solid var(--md-hairline);margin-bottom:24px;flex-wrap:wrap;}",
+      ".fss-ov-mval{font-size:24px;font-weight:500;font-variant-numeric:tabular-nums;}",
+      ".fss-ov-mlbl{font-size:12px;color:var(--md-on-surface-variant);margin-top:2px;}",
+      ".fss-list-table{width:100%;border-collapse:collapse;}",
+      ".fss-list-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:10px 12px;border-bottom:1px solid var(--md-hairline);cursor:pointer;border-radius:8px;transition:background .12s;}",
+      ".fss-list-row:hover{background:var(--md-surface-low);}",
+      ".fss-mono{font-family:'Cascadia Code',ui-monospace,SFMono-Regular,Consolas,monospace;}",
 
-      /* Flat List & Nav Group Items */
-      ".fss-item{padding:9px 12px;border-radius:14px;cursor:pointer;margin-bottom:3px;transition:background .13s var(--md-ease);}",
-      ".fss-item:hover{background:var(--md-surface-container);}",
-      ".fss-item.active{background:var(--md-secondary-container);}",
-      ".fss-item.active .fss-item-title{color:var(--md-on-secondary-container);font-weight:600;}",
-      ".fss-item-top{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0;}",
-      ".fss-item-title{font-weight:500;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
-      ".fss-item-sub{font-size:11.5px;color:var(--md-on-surface-variant);font-family:'Cascadia Code',ui-monospace,SFMono-Regular,Consolas,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px;}",
-
-      /* Version Timeline */
-      ".fss-ver-list{position:relative;}",
-      ".fss-ver-item{position:relative;padding:9px 11px 9px 28px;border-radius:14px;cursor:pointer;margin-bottom:3px;transition:background .13s var(--md-ease);}",
-      ".fss-ver-item:hover{background:var(--md-surface-container);}",
-      ".fss-ver-item.active{background:var(--md-secondary-container);}",
-      ".fss-ver-item::after{content:'';position:absolute;left:13px;top:22px;bottom:-10px;width:2px;background:var(--md-outline-variant);}",
-      ".fss-ver-item:last-child::after{display:none;}",
-      ".fss-ver-item::before{content:'';position:absolute;left:9px;top:14px;width:10px;height:10px;border-radius:50%;background:var(--md-surface-lowest);border:2px solid var(--md-outline);z-index:1;}",
-      ".fss-ver-item.active::before{background:var(--md-primary);border-color:var(--md-primary);box-shadow:0 0 0 4px var(--md-primary-container);}",
-
-      ".fss-branch-box{padding:8px 10px;border-bottom:1px solid var(--md-outline-variant);display:flex;flex-direction:column;gap:4px;flex-shrink:0;}",
-      ".fss-branch-row{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 9px;border-radius:10px;font-size:12px;background:var(--md-surface-container);}",
-      ".fss-branch-row.active{background:var(--md-secondary-container);color:var(--md-on-secondary-container);font-weight:600;}",
-
-      /* File Breadcrumb + Viewer */
-      ".fss-crumb-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 16px;border-bottom:1px solid var(--md-outline-variant);background:var(--md-surface-lowest);flex-shrink:0;min-width:0;}",
-      ".fss-crumbs{display:flex;align-items:center;gap:4px;overflow:hidden;min-width:0;font-family:'Cascadia Code',ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;color:var(--md-on-surface-variant);}",
-      ".fss-crumb-seg{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:140px;}",
+      /* Focused File View + Collapsible Version Drawer */
+      ".fss-file-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 20px;border-bottom:1px solid var(--md-hairline);flex-shrink:0;flex-wrap:wrap;}",
+      ".fss-crumbs{display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden;font-size:12.5px;color:var(--md-on-surface-variant);}",
       ".fss-crumb-file{color:var(--md-on-surface);font-weight:600;white-space:nowrap;}",
-      ".fss-crumb-sep{opacity:.45;flex-shrink:0;}",
-
-      ".fss-viewer-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--md-outline-variant);flex-shrink:0;background:var(--md-surface-low);}",
-      ".fss-viewer-body{flex:1;min-height:0;min-width:0;overflow:auto;padding:14px 16px;font-family:'Cascadia Code',ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12.5px;line-height:1.68;}",
-      ".fss-hunk{border:1px solid var(--md-outline-variant);border-radius:16px;overflow:hidden;margin-bottom:14px;background:var(--md-surface-lowest);}",
-      ".fss-hunk-head{padding:7px 14px;background:var(--md-secondary-container);color:var(--md-on-secondary-container);font-size:12px;font-weight:600;border-bottom:1px solid var(--md-outline-variant);}",
+      ".fss-file-workspace{flex:1;min-height:0;min-width:0;display:flex;overflow:hidden;}",
+      ".fss-ver-drawer{width:220px;flex-shrink:0;border-right:1px solid var(--md-hairline);background:var(--md-surface-low);display:flex;flex-direction:column;min-height:0;}",
+      ".fss-ver-row{padding:8px 12px;border-radius:8px;cursor:pointer;margin-bottom:2px;transition:background .12s;}",
+      ".fss-ver-row:hover{background:var(--md-surface-container);}",
+      ".fss-ver-row.active{background:var(--md-secondary-container);color:var(--md-on-secondary-container);}",
+      ".fss-viewer{flex:1;min-width:0;min-height:0;overflow:auto;padding:16px 22px;font-family:'Cascadia Code',ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12.5px;line-height:1.68;}",
+      ".fss-hunk{border:1px solid var(--md-hairline);border-radius:10px;overflow:hidden;margin-bottom:14px;}",
+      ".fss-hunk-head{padding:6px 12px;background:var(--md-surface-low);color:var(--md-primary);font-size:12px;font-weight:500;border-bottom:1px solid var(--md-hairline);}",
       ".fss-hunk-scroll{overflow-x:auto;}",
       ".fss-diff-tbl{width:100%;border-collapse:collapse;}",
-      ".fss-diff-tbl td{padding:2.5px 10px;vertical-align:top;white-space:pre;}",
-      ".fss-diff-tbl td.ln{width:46px;min-width:46px;text-align:right;color:var(--md-on-surface-variant);border-right:1px solid var(--md-outline-variant);user-select:none;opacity:.72;}",
+      ".fss-diff-tbl td{padding:2px 10px;vertical-align:top;white-space:pre;}",
+      ".fss-diff-tbl td.ln{width:46px;min-width:46px;text-align:right;color:var(--md-on-surface-variant);border-right:1px solid var(--md-hairline);user-select:none;opacity:.65;}",
       ".fss-diff-tbl td.op{width:22px;min-width:22px;text-align:center;font-weight:700;user-select:none;}",
-      ".fss-diff-add{background:var(--md-green-container);}",
+      ".fss-diff-add{background:var(--md-green-bg);}",
       ".fss-diff-add td.op{color:var(--md-green);}",
-      ".fss-diff-rem{background:var(--md-red-container);}",
+      ".fss-diff-rem{background:var(--md-red-bg);}",
       ".fss-diff-rem td.op{color:var(--md-red);}",
-      ".fss-pre{margin:0;white-space:pre;overflow-x:auto;background:var(--md-surface-lowest);border:1px solid var(--md-outline-variant);border-radius:16px;padding:16px 18px;}",
+      ".fss-pre{margin:0;white-space:pre;overflow-x:auto;padding:14px 16px;border:1px solid var(--md-hairline);border-radius:10px;background:var(--md-surface-low);}",
 
-      /* KPI Strip for Structured Noise Governance */
-      ".fss-kpi-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:0 20px 12px;flex-shrink:0;}",
-      "@media (max-width:900px){.fss-kpi-strip{grid-template-columns:repeat(2,minmax(0,1fr));}}",
-      ".fss-kpi{background:var(--md-surface-low);border:1px solid var(--md-outline-variant);border-radius:18px;padding:12px 16px;cursor:pointer;transition:background .15s var(--md-ease),border-color .15s var(--md-ease);display:flex;align-items:center;justify-content:space-between;gap:10px;}",
-      ".fss-kpi:hover{background:var(--md-surface-container);}",
-      ".fss-kpi.active{background:var(--md-secondary-container);border-color:var(--md-primary);}",
-      ".fss-kpi-lbl{font-size:12px;color:var(--md-on-surface-variant);font-weight:500;}",
-      ".fss-kpi-val{font-size:22px;font-weight:600;margin-top:3px;font-variant-numeric:tabular-nums;}",
+      /* Flat Compact Noise & Event Tables (Click to expand details) */
+      ".fss-tbl-head{display:grid;gap:12px;padding:9px 20px;font-size:11.5px;font-weight:600;color:var(--md-on-surface-variant);border-bottom:1px solid var(--md-hairline);background:var(--md-surface-low);flex-shrink:0;}",
+      ".fss-noise-cols{grid-template-columns:54px 66px minmax(0,1fr) 176px;}",
+      ".fss-ev-cols{grid-template-columns:80px 140px minmax(0,1fr) 64px;}",
+      ".fss-tbl-row{display:grid;gap:12px;padding:10px 20px;border-bottom:1px solid var(--md-hairline);align-items:center;transition:background .12s;}",
+      ".fss-tbl-row:hover{background:var(--md-surface-low);}",
+      ".fss-noise-detail{padding:8px 20px 12px 152px;border-bottom:1px solid var(--md-hairline);background:var(--md-surface-low);font-size:12px;color:var(--md-on-surface-variant);display:flex;flex-direction:column;gap:4px;}",
 
-      /* Structured Noise Rule Rows */
-      ".fss-rule-row{border:1px solid var(--md-outline-variant);border-radius:16px;padding:12px 15px;margin-bottom:8px;background:var(--md-surface-lowest);transition:border-color .14s,box-shadow .14s;}",
-      ".fss-rule-row:hover{border-color:var(--md-outline);box-shadow:0 1px 6px rgba(0,0,0,0.04);}",
-      ".fss-score-pill{min-width:44px;height:26px;padding:0 8px;border-radius:9999px;font-size:12px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums;background:var(--md-surface-high);color:var(--md-on-surface);}",
-      ".fss-score-pill.high{background:var(--md-amber-container);color:var(--md-amber);}",
-      ".fss-score-pill.crit{background:var(--md-red-container);color:var(--md-red);}",
-      ".fss-reasons{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;}",
-      ".fss-tag{font-size:11px;padding:2.5px 9px;border-radius:9999px;background:var(--md-surface-container);color:var(--md-on-surface-variant);font-weight:500;}",
-      ".fss-tag.pos{background:var(--md-amber-container);color:var(--md-amber);}",
-      ".fss-tag.neg{background:var(--md-green-container);color:var(--md-green);}",
+      ".fss-empty{padding:48px 24px;text-align:center;color:var(--md-on-surface-variant);font-family:inherit;font-size:13px;}",
 
-      /* Structured Events Table & PID Panel */
-      ".fss-ev-head{display:grid;grid-template-columns:82px 142px minmax(0,1fr) 76px;gap:10px;padding:8px 14px;font-size:11.5px;font-weight:600;color:var(--md-on-surface-variant);border-bottom:1px solid var(--md-outline-variant);background:var(--md-surface-container);}",
-      ".fss-ev-row{display:grid;grid-template-columns:82px 142px minmax(0,1fr) 76px;gap:10px;padding:8px 14px;border-radius:12px;font-family:'Cascadia Code',ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;align-items:center;transition:background .13s var(--md-ease);}",
-      ".fss-ev-row:hover{background:var(--md-surface-container);}",
-      ".fss-pid-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;border-radius:14px;background:var(--md-surface-lowest);border:1px solid var(--md-outline-variant);margin-bottom:6px;}",
-      ".fss-empty{padding:44px 20px;text-align:center;color:var(--md-on-surface-variant);font-family:inherit;font-size:13px;}",
-
-      /* MD3 Plugin Config Summary Card */
-      ".fss-cfg-card{border:1px solid var(--md-outline-variant);border-radius:20px;padding:18px 20px;background:var(--md-surface-low);display:flex;flex-direction:column;gap:14px;}",
-      ".fss-cfg-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;}",
-      ".fss-cfg-stat{background:var(--md-surface-lowest);border:1px solid var(--md-outline-variant);border-radius:14px;padding:11px 13px;}",
-      ".fss-cfg-val{font-size:21px;font-weight:600;margin-top:4px;font-variant-numeric:tabular-nums;}",
-      ".fss-cfg-lbl{font-size:11.5px;color:var(--md-on-surface-variant);}"
+      /* Plugin Config Summary (Clean Flat) */
+      ".fss-cfg{border:1px solid var(--md-hairline);border-radius:14px;padding:16px 18px;background:var(--md-surface-low);display:flex;flex-direction:column;gap:14px;}"
     ].join("\n");
 
     function ensureNativeStyles() {
@@ -257,91 +204,69 @@ window.__ModuleLoader__.load({
       return idx < 0 ? { name: s, dir: "" } : { name: s.slice(idx + 1), dir: s.slice(0, idx) };
     }
 
-    function isSystemOrHiddenPath(p) {
+    function isSystemOrCachePath(p) {
       var low = String(p || "").toLowerCase();
       return (
         low.indexOf("\\appdata\\") >= 0 ||
+        low.indexOf("\\windows\\") >= 0 ||
+        low.indexOf("\\program files") >= 0 ||
+        low.indexOf("\\programdata\\") >= 0 ||
         low.indexOf("\\.dsh\\") >= 0 ||
-        low.indexOf("\\node_modules\\") >= 0 ||
-        low.indexOf("\\xdg_cache\\") >= 0 ||
-        low.indexOf("\\.cache\\") >= 0 ||
         low.indexOf("\\.config\\") >= 0 ||
+        low.indexOf("\\.cache\\") >= 0 ||
+        low.indexOf("\\node_modules\\") >= 0 ||
+        low.indexOf("\\node-compile-cache\\") >= 0 ||
+        low.indexOf("\\xdg_cache\\") >= 0 ||
+        low.indexOf("\\pnpm\\") >= 0 ||
         low.indexOf("\\.git\\") >= 0 ||
+        low.indexOf("\\git\\etc\\") >= 0 ||
+        low.indexOf("\\tmp\\") >= 0 ||
         low.indexOf("\\temp\\") >= 0
       );
     }
 
-    /**
-     * 将扁平文件路径数组构造成支持单子节点路径压缩（Compact Folders）的目录树
-     */
-    function buildCompressedFileTree(fileList) {
-      var root = { key: "", label: "", dirs: {}, files: [], fileCount: 0, totalVersions: 0 };
-
+    /** 将文件按直接所在工作目录聚合，生成清爽的一级目录分组（无需 C:\Users\Admin\... 逐层展开） */
+    function groupFilesByWorkspace(fileList) {
+      var map = {};
       for (var i = 0; i < fileList.length; i++) {
         var f = fileList[i];
-        var parts = String(f.path || "").split(/[\\/]+/).filter(Boolean);
-        if (parts.length === 0) continue;
-        var fileName = parts.pop();
-        var node = root;
-        node.fileCount += 1;
-        node.totalVersions += Number(f.version_count || 0);
-        var accKey = "";
-        for (var j = 0; j < parts.length; j++) {
-          var seg = parts[j];
-          var low = seg.toLowerCase();
-          accKey = accKey ? accKey + "\\" + seg : seg;
-          if (!node.dirs[low]) {
-            node.dirs[low] = { key: accKey, label: seg, dirs: {}, files: [], fileCount: 0, totalVersions: 0 };
-          }
-          node = node.dirs[low];
-          node.fileCount += 1;
-          node.totalVersions += Number(f.version_count || 0);
-        }
-        node.files.push({
-          path: f.path,
-          name: fileName,
-          version_count: Number(f.version_count || 0)
-        });
-      }
-
-      function compress(dirNode) {
-        var subKeys = Object.keys(dirNode.dirs);
-        var childrenDirs = [];
-        for (var k = 0; k < subKeys.length; k++) {
-          childrenDirs.push(compress(dirNode.dirs[subKeys[k]]));
-        }
-        // 压缩仅有单个子目录且自身无直属文件的中间路径
-        if (dirNode.key !== "" && dirNode.files.length === 0 && childrenDirs.length === 1) {
-          var only = childrenDirs[0];
-          return {
-            key: only.key,
-            label: dirNode.label + "\\" + only.label,
-            dirs: only.dirs,
-            files: only.files,
-            fileCount: only.fileCount,
-            totalVersions: only.totalVersions
+        var sp = splitPath(f.path);
+        var dir = sp.dir || "根目录";
+        var key = dir.toLowerCase();
+        if (!map[key]) {
+          // 缩短 C:\Users\<user>\ 为 ~\ 以便聚焦核心目录名
+          var shortLabel = dir.replace(/^[A-Za-z]:\\Users\\[^\\]+\\/i, "~\\");
+          map[key] = {
+            key: key,
+            dir: dir,
+            label: shortLabel,
+            isSystem: isSystemOrCachePath(f.path),
+            files: [],
+            totalVersions: 0
           };
         }
-        childrenDirs.sort(function (a, b) {
-          var aSys = isSystemOrHiddenPath(a.key + "\\") ? 1 : 0;
-          var bSys = isSystemOrHiddenPath(b.key + "\\") ? 1 : 0;
-          if (aSys !== bSys) return aSys - bSys;
-          return b.totalVersions - a.totalVersions || a.label.localeCompare(b.label);
+        map[key].files.push({
+          path: f.path,
+          name: sp.name,
+          dir: dir,
+          version_count: Number(f.version_count || 0)
         });
-        dirNode.files.sort(function (a, b) {
-          return b.version_count - a.version_count || a.name.localeCompare(b.name);
-        });
-        return {
-          key: dirNode.key,
-          label: dirNode.label,
-          dirs: childrenDirs,
-          files: dirNode.files,
-          fileCount: dirNode.fileCount,
-          totalVersions: dirNode.totalVersions
-        };
+        map[key].totalVersions += Number(f.version_count || 0);
       }
 
-      return compress(root);
+      var groups = Object.keys(map).map(function (k) {
+        var g = map[k];
+        g.files.sort(function (a, b) {
+          return b.version_count - a.version_count || a.name.localeCompare(b.name);
+        });
+        return g;
+      });
+
+      groups.sort(function (a, b) {
+        if (a.isSystem !== b.isSystem) return a.isSystem ? 1 : -1;
+        return b.totalVersions - a.totalVersions || a.label.localeCompare(b.label);
+      });
+      return groups;
     }
 
     function extractNoiseDirGroup(patternOrPath) {
@@ -349,9 +274,7 @@ window.__ModuleLoader__.load({
       var parts = s.split(/[\\/]+/).filter(Boolean);
       if (parts.length <= 2) return parts[0] || "其他路径";
       if (parts[0].charAt(0) === "%") return parts.slice(0, Math.min(3, parts.length - 1)).join("\\");
-      if (parts.length >= 5 && parts[1].toLowerCase() === "users") {
-        return parts.slice(0, 5).join("\\");
-      }
+      if (parts.length >= 5 && parts[1].toLowerCase() === "users") return parts.slice(0, 5).join("\\");
       return parts.slice(0, Math.min(3, parts.length - 1)).join("\\");
     }
 
@@ -377,37 +300,19 @@ window.__ModuleLoader__.load({
       });
     }
 
-    /* ── MD3 Rounded Outline Icons ─────────────────────────────── */
-    function IconCheck() {
-      return h(
-        "svg",
-        { width: 14, height: 14, viewBox: "0 0 20 20", fill: "none", stroke: "currentColor", strokeWidth: "2.2", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" },
-        h("path", { d: "M4.5 10.5 8.2 14.2 15.8 6.4" })
-      );
-    }
-
     function IconSearch() {
       return h(
         "svg",
-        { width: 15, height: 15, viewBox: "0 0 20 20", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" },
+        { width: 14, height: 14, viewBox: "0 0 20 20", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" },
         h("circle", { cx: "9.2", cy: "9.2", r: "5.7" }),
         h("path", { d: "m13.6 13.6 3.2 3.2" })
-      );
-    }
-
-    function IconRefresh() {
-      return h(
-        "svg",
-        { width: 14, height: 14, viewBox: "0 0 20 20", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" },
-        h("path", { d: "M16 10a6 6 0 1 1-1.76-4.24" }),
-        h("path", { d: "M16 4v4h-4" })
       );
     }
 
     function IconChevron() {
       return h(
         "svg",
-        { width: 13, height: 13, viewBox: "0 0 20 20", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" },
+        { width: 13, height: 13, viewBox: "0 0 20 20", fill: "none", stroke: "currentColor", strokeWidth: "1.9", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" },
         h("path", { d: "m7.5 5 5 5-5 5" })
       );
     }
@@ -415,22 +320,13 @@ window.__ModuleLoader__.load({
     function IconFolder() {
       return h(
         "svg",
-        { width: 15, height: 15, viewBox: "0 0 20 20", fill: "none", stroke: "currentColor", strokeWidth: "1.7", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" },
+        { width: 15, height: 15, viewBox: "0 0 20 20", fill: "none", stroke: "currentColor", strokeWidth: "1.65", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" },
         h("path", { d: "M2.8 6.2A1.8 1.8 0 0 1 4.6 4.4h3.3l1.6 1.8h5.9a1.8 1.8 0 0 1 1.8 1.8v6.2a1.8 1.8 0 0 1-1.8 1.8H4.6a1.8 1.8 0 0 1-1.8-1.8v-8Z" })
       );
     }
 
-    function IconFile() {
-      return h(
-        "svg",
-        { width: 14, height: 14, viewBox: "0 0 20 20", fill: "none", stroke: "currentColor", strokeWidth: "1.6", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" },
-        h("path", { d: "M5 3.5h6.2L15 7.3V16a1.2 1.2 0 0 1-1.2 1.2H5A1.2 1.2 0 0 1 3.8 16V4.7A1.2 1.2 0 0 1 5 3.5Z" }),
-        h("path", { d: "M11 3.5v4h4" })
-      );
-    }
-
     function IconHistory(props) {
-      var size = (props && props.size) || 18;
+      var size = (props && props.size) || 16;
       return h(
         "svg",
         { width: size, height: size, viewBox: "0 0 20 20", fill: "none", stroke: "currentColor", strokeWidth: "1.65", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" },
@@ -443,11 +339,13 @@ window.__ModuleLoader__.load({
       return IconHistory({ size: (props && props.size) || 16 });
     }
 
-    /** MD3 轻量插件配置卡片（插件 -> dsh-plugin-fssentry -> 设置） */
+    /** 轻量插件配置卡片（插件 -> dsh-plugin-fssentry -> 设置） */
     function createPluginConfigCard(getLayout) {
       return function FssentryPluginConfigCard() {
         var st = React.useState({ online: null, status: null, files: 0, noise: 0, error: "" });
         var state = st[0], setState = st[1];
+        var repoInputSt = React.useState("");
+        var repoInput = repoInputSt[0], setRepoInput = repoInputSt[1];
         var msgSt = React.useState(null);
         var msg = msgSt[0], setMsg = msgSt[1];
 
@@ -458,16 +356,9 @@ window.__ModuleLoader__.load({
             apiGet("/api/noise").catch(function () { return { candidates: [] }; })
           ])
             .then(function (arr) {
-              var suggest = (arr[2].candidates || []).filter(function (c) {
-                return c.decision === "suggest";
-              }).length;
-              setState({
-                online: true,
-                status: arr[0],
-                files: (arr[1].files || []).length,
-                noise: suggest,
-                error: ""
-              });
+              var suggest = (arr[2].candidates || []).filter(function (c) { return c.decision === "suggest"; }).length;
+              setState({ online: true, status: arr[0], files: (arr[1].files || []).length, noise: suggest, error: "" });
+              if (arr[0] && arr[0].repo_path) setRepoInput(arr[0].repo_path);
             })
             .catch(function (err) {
               setState({ online: false, status: null, files: 0, noise: 0, error: err.message });
@@ -487,23 +378,19 @@ window.__ModuleLoader__.load({
           { className: "fss-root", style: { height: "auto", background: "transparent" } },
           h(
             "div",
-            { className: "fss-cfg-card" },
+            { className: "fss-cfg" },
             h(
               "div",
               { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" } },
               h(
                 "div",
-                { style: { display: "flex", alignItems: "center", gap: 10 } },
-                h("span", { className: "fss-brand-tile" }, IconHistory({ size: 19 })),
+                null,
+                h("div", { style: { fontSize: 14, fontWeight: 600 } }, "文件快照守护进程"),
                 h(
                   "div",
-                  null,
-                  h("div", { style: { fontSize: 15, fontWeight: 600 } }, "文件快照守护进程"),
-                  h(
-                    "div",
-                    { style: { fontSize: 12, color: "var(--md-on-surface-variant)", marginTop: 2 } },
-                    state.online === true ? "fssentryd 运行中" : state.online === false ? "未连接 fssentryd" : "连接中…"
-                  )
+                  { className: "fss-status-txt " + (state.online === true ? "online" : state.online === false ? "offline" : ""), style: { marginTop: 4 } },
+                  h("span", { className: "fss-dot" }),
+                  state.online === true ? "fssentryd 运行中" : state.online === false ? "未连接 fssentryd" : "连接中…"
                 )
               ),
               h(
@@ -516,11 +403,8 @@ window.__ModuleLoader__.load({
                         type: "button",
                         className: "fss-btn filled",
                         onClick: function () {
-                          try {
-                            layout.selectPanel(PANEL_ID);
-                          } catch (err) {
-                            setMsg({ kind: "err", text: "跳转失败: " + err.message });
-                          }
+                          try { layout.selectPanel(PANEL_ID); }
+                          catch (err) { setMsg({ kind: "err", text: "跳转失败: " + err.message }); }
                         }
                       },
                       "打开全屏快照控制台 →"
@@ -530,13 +414,10 @@ window.__ModuleLoader__.load({
                   "button",
                   {
                     type: "button",
-                    className: "fss-btn tonal",
+                    className: "fss-btn outlined",
                     onClick: function () {
                       apiPost("/api/config/reload", {})
-                        .then(function (r) {
-                          setMsg({ kind: "ok", text: "配置已热重载（白名单 " + r.process_count + " 项）" });
-                          refresh();
-                        })
+                        .then(function (r) { setMsg({ kind: "ok", text: "配置已热重载（白名单 " + r.process_count + " 项）" }); refresh(); })
                         .catch(function (e) { setMsg({ kind: "err", text: "重载失败: " + e.message }); });
                     }
                   },
@@ -547,33 +428,58 @@ window.__ModuleLoader__.load({
             msg
               ? h(
                   "div",
-                  { className: "fss-banner " + msg.kind, style: { margin: 0 } },
+                  { className: "fss-strip " + msg.kind, style: { borderRadius: 8, border: "none", padding: "7px 12px" } },
                   h("span", null, msg.text),
                   h("button", { type: "button", className: "fss-btn sm", onClick: function () { setMsg(null); } }, "关闭")
                 )
               : null,
             h(
               "div",
-              { className: "fss-cfg-grid" },
-              h("div", { className: "fss-cfg-stat" }, h("div", { className: "fss-cfg-lbl" }, "已追踪文件"), h("div", { className: "fss-cfg-val" }, String(state.files))),
-              h("div", { className: "fss-cfg-stat" }, h("div", { className: "fss-cfg-lbl" }, "监控进程 PID"), h("div", { className: "fss-cfg-val" }, String(pids.length))),
-              h("div", { className: "fss-cfg-stat" }, h("div", { className: "fss-cfg-lbl" }, "待审批噪声"), h("div", { className: "fss-cfg-val" }, String(state.noise)))
+              { style: { display: "flex", gap: 28, fontSize: 12.5, color: "var(--md-on-surface-variant)", flexWrap: "wrap" } },
+              h("span", null, "已追踪文件 ", h("strong", { style: { color: "var(--md-on-surface)" } }, String(state.files))),
+              h("span", null, "监控进程 ", h("strong", { style: { color: "var(--md-on-surface)" } }, String(pids.length) + " PID")),
+              h("span", null, "待审批噪声 ", h("strong", { style: { color: "var(--md-on-surface)" } }, String(state.noise)))
             ),
             h(
               "div",
-              { style: { fontSize: 12, color: "var(--md-on-surface-variant)", lineHeight: 1.6 } },
-              state.status
-                ? "快照仓库: " + state.status.repo_path + " · 可直接点击左侧导航栏「文件快照」一键进入全宽控制台。"
-                : state.error
-                  ? "错误: " + state.error
-                  : "可直接点击左侧导航栏「文件快照」一键进入全宽控制台。"
+              { style: { display: "flex", flexDirection: "column", gap: 6, paddingTop: 10, borderTop: "1px solid var(--md-hairline)" } },
+              h("label", { style: { fontSize: 12, color: "var(--md-on-surface-variant)", fontWeight: 500 } }, "快照仓库目录（支持环境变量如 %ProgramData%\\fssentry\\repo 或任意盘符路径）"),
+              h(
+                "div",
+                { className: "fss-actions" },
+                h("input", {
+                  type: "text",
+                  className: "fss-input fss-mono",
+                  style: { flex: 1, minWidth: 220 },
+                  placeholder: "例如 D:\\fssentry-repo",
+                  value: repoInput,
+                  onChange: function (e) { setRepoInput(e.target.value); }
+                }),
+                h(
+                  "button",
+                  {
+                    type: "button",
+                    className: "fss-btn sm tonal",
+                    disabled: !repoInput.trim(),
+                    onClick: function () {
+                      apiPost("/api/config/repo", { repo_path: repoInput.trim() })
+                        .then(function (r) {
+                          setMsg({ kind: "ok", text: "快照仓库已切换并保存至: " + r.repo_path + "（" + r.tracked_files + " 个文件）" });
+                          refresh();
+                        })
+                        .catch(function (e) { setMsg({ kind: "err", text: "修改失败: " + e.message }); });
+                    }
+                  },
+                  "保存并切换"
+                )
+              )
             )
           )
         );
       };
     }
 
-    /** 结构化 MD3 全宽主页面控制台 */
+    /** 极简克制、渐进式披露的 MD3 全宽主页面 */
     function createNativeFssentryPage(opts) {
       var showTitle = !opts || opts.showTitle !== false;
 
@@ -584,28 +490,26 @@ window.__ModuleLoader__.load({
         var statusSt = React.useState({ online: null, data: null, error: "" });
         var status = statusSt[0], setStatus = statusSt[1];
 
+        var repoEditSt = React.useState({ editing: false, value: "" });
+        var repoEdit = repoEditSt[0], setRepoEdit = repoEditSt[1];
+
         var filesSt = React.useState([]);
         var files = filesSt[0], setFiles = filesSt[1];
 
         var filterSt = React.useState("");
         var fileFilter = filterSt[0], setFileFilter = filterSt[1];
 
-        var fileViewSt = React.useState("tree"); // 'tree' | 'flat'
-        var fileViewMode = fileViewSt[0], setFileViewMode = fileViewSt[1];
+        // 默认隐藏系统/缓存噪声文件，不分散注意力
+        var showSysSt = React.useState(false);
+        var showSystemFiles = showSysSt[0], setShowSystemFiles = showSysSt[1];
 
-        var hideSysSt = React.useState(false);
-        var hideSystemFiles = hideSysSt[0], setHideSystemFiles = hideSysSt[1];
-
-        var multiOnlySt = React.useState(false);
-        var multiVerOnly = multiOnlySt[0], setMultiVerOnly = multiOnlySt[1];
-
+        // 默认所有目录折叠，由用户按需展开
         var expandedSt = React.useState({});
         var expandedDirs = expandedSt[0], setExpandedDirs = expandedSt[1];
 
+        // 默认停留在清爽概览页，点击文件后才进入聚焦 Diff 视图
         var selFileSt = React.useState("");
         var selectedFile = selFileSt[0], setSelectedFile = selFileSt[1];
-        var selectedFileRef = React.useRef("");
-        selectedFileRef.current = selectedFile;
 
         var selBrSt = React.useState("");
         var selectedBranch = selBrSt[0], setSelectedBranch = selBrSt[1];
@@ -619,6 +523,9 @@ window.__ModuleLoader__.load({
         var selVerSt = React.useState(null);
         var selectedVersion = selVerSt[0], setSelectedVersion = selVerSt[1];
 
+        var showVerDrawerSt = React.useState(true);
+        var showVerDrawer = showVerDrawerSt[0], setShowVerDrawer = showVerDrawerSt[1];
+
         var modeSt = React.useState("diff");
         var viewMode = modeSt[0], setViewMode = modeSt[1];
 
@@ -631,19 +538,21 @@ window.__ModuleLoader__.load({
         var viewerSt = React.useState({ loading: false, diff: null, show: null, error: "" });
         var viewer = viewerSt[0], setViewer = viewerSt[1];
 
-        // 噪声治理结构化状态
+        // 噪声治理状态（紧凑表格 + 按需展开行详情）
         var noiseSt = React.useState([]);
         var noiseList = noiseSt[0], setNoiseList = noiseSt[1];
         var noiseFilterSt = React.useState("all");
         var noiseFilter = noiseFilterSt[0], setNoiseFilter = noiseFilterSt[1];
-        var noiseGroupBySt = React.useState("process"); // 'process' | 'dir'
+        var noiseGroupBySt = React.useState("process");
         var noiseGroupBy = noiseGroupBySt[0], setNoiseGroupBy = noiseGroupBySt[1];
         var noiseSelGrpSt = React.useState("__all__");
         var noiseSelectedGroup = noiseSelGrpSt[0], setNoiseSelectedGroup = noiseSelGrpSt[1];
         var noiseSearchSt = React.useState("");
         var noiseSearch = noiseSearchSt[0], setNoiseSearch = noiseSearchSt[1];
+        var expNoiseSt = React.useState("");
+        var expandedNoiseId = expNoiseSt[0], setExpandedNoiseId = expNoiseSt[1];
 
-        // 实时事件与进程状态
+        // 实时事件与进程
         var evsSt = React.useState([]);
         var events = evsSt[0], setEvents = evsSt[1];
         var evTypeSt = React.useState("all");
@@ -653,7 +562,6 @@ window.__ModuleLoader__.load({
 
         var noticeSt = React.useState(null);
         var notice = noticeSt[0], setNotice = noticeSt[1];
-
         var confirmSt = React.useState(null);
         var pendingConfirm = confirmSt[0], setPendingConfirm = confirmSt[1];
 
@@ -663,12 +571,20 @@ window.__ModuleLoader__.load({
 
         var loadStatus = React.useCallback(function () {
           return apiGet("/api/status")
-            .then(function (data) {
-              setStatus({ online: true, data: data, error: "" });
-            })
-            .catch(function (err) {
-              setStatus({ online: false, data: null, error: err.message });
-            });
+            .then(function (data) { setStatus({ online: true, data: data, error: "" }); })
+            .catch(function (err) { setStatus({ online: false, data: null, error: err.message }); });
+        }, []);
+
+        var loadFiles = React.useCallback(function () {
+          return apiGet("/api/files")
+            .then(function (res) { setFiles(res.files || []); })
+            .catch(function () {});
+        }, []);
+
+        var loadNoise = React.useCallback(function () {
+          return apiGet("/api/noise")
+            .then(function (res) { setNoiseList(res.candidates || []); })
+            .catch(function () {});
         }, []);
 
         var openFile = React.useCallback(function (filePath, branch) {
@@ -676,6 +592,12 @@ window.__ModuleLoader__.load({
           setSelectedFile(filePath);
           setSelectedBranch(br);
           setPendingConfirm(null);
+          var dirKey = (splitPath(filePath).dir || "根目录").toLowerCase();
+          setExpandedDirs(function (prev) {
+            var next = Object.assign({}, prev);
+            next[dirKey] = true;
+            return next;
+          });
           var q = "path=" + encodeURIComponent(filePath) + (br ? "&branch=" + encodeURIComponent(br) : "");
           return apiGet("/api/versions?" + q)
             .then(function (res) {
@@ -694,40 +616,13 @@ window.__ModuleLoader__.load({
                 setViewer({ loading: false, diff: null, show: null, error: "" });
               }
             })
-            .catch(function (err) {
-              flash("读取版本失败: " + err.message, "err");
-            });
+            .catch(function (err) { flash("读取版本失败: " + err.message, "err"); });
         }, [flash]);
-
-        var loadFiles = React.useCallback(function (autoSelectFirst) {
-          return apiGet("/api/files")
-            .then(function (res) {
-              var list = (res.files || []).slice().sort(function (a, b) {
-                var aSys = isSystemOrHiddenPath(a.path) ? 1 : 0;
-                var bSys = isSystemOrHiddenPath(b.path) ? 1 : 0;
-                if (aSys !== bSys) return aSys - bSys;
-                return (b.version_count || 0) - (a.version_count || 0) || a.path.localeCompare(b.path);
-              });
-              setFiles(list);
-              if (autoSelectFirst && !selectedFileRef.current && list.length > 0) {
-                openFile(list[0].path, "");
-              }
-            })
-            .catch(function () {});
-        }, [openFile]);
-
-        var loadNoise = React.useCallback(function () {
-          return apiGet("/api/noise")
-            .then(function (res) {
-              setNoiseList(res.candidates || []);
-            })
-            .catch(function () {});
-        }, []);
 
         React.useEffect(function () {
           ensureNativeStyles();
           loadStatus();
-          loadFiles(true);
+          loadFiles();
           loadNoise();
 
           var es = null;
@@ -742,7 +637,7 @@ window.__ModuleLoader__.load({
                   var next = [ev].concat(prev);
                   return next.length > 200 ? next.slice(0, 200) : next;
                 });
-                if (ev.type === "snapshot.created" || ev.type === "branch.changed") loadFiles(false);
+                if (ev.type === "snapshot.created" || ev.type === "branch.changed") loadFiles();
                 else if (ev.type === "noise.suggested" || ev.type === "noise.auto_muted") loadNoise();
                 else if (ev.type === "process.changed") loadStatus();
               } catch (_e) {}
@@ -786,78 +681,64 @@ window.__ModuleLoader__.load({
             if (!cancelled) setViewer({ loading: false, diff: null, show: null, error: err.message });
           });
 
-          return function () {
-            cancelled = true;
-          };
+          return function () { cancelled = true; };
         }, [selectedFile, selectedBranch, selectedVersion, viewMode, diffFrom, diffTo]);
 
-        var filteredFiles = React.useMemo(function () {
+        var allGroups = React.useMemo(function () {
+          return groupFilesByWorkspace(files);
+        }, [files]);
+
+        var hiddenSystemFileCount = React.useMemo(function () {
+          var n = 0;
+          for (var i = 0; i < allGroups.length; i++) {
+            if (allGroups[i].isSystem) n += allGroups[i].files.length;
+          }
+          return n;
+        }, [allGroups]);
+
+        var userGroups = React.useMemo(function () {
+          return allGroups.filter(function (g) { return !g.isSystem; });
+        }, [allGroups]);
+
+        var visibleGroups = React.useMemo(function () {
           var kw = fileFilter.trim().toLowerCase();
-          return files.filter(function (f) {
-            if (hideSystemFiles && isSystemOrHiddenPath(f.path)) return false;
-            if (multiVerOnly && Number(f.version_count || 0) < 2) return false;
-            if (kw && f.path.toLowerCase().indexOf(kw) < 0) return false;
-            return true;
-          });
-        }, [files, fileFilter, hideSystemFiles, multiVerOnly]);
-
-        var fileTree = React.useMemo(function () {
-          return buildCompressedFileTree(filteredFiles);
-        }, [filteredFiles]);
-
-        var isDirExpanded = React.useCallback(function (dirNode) {
-          if (fileFilter.trim() !== "") return true;
-          if (Object.prototype.hasOwnProperty.call(expandedDirs, dirNode.key)) {
-            return Boolean(expandedDirs[dirNode.key]);
-          }
-          // 默认自动展开包含当前选中文件的目录、以及非系统缓存的小项目目录；大缓存目录默认折叠
-          if (selectedFile && selectedFile.toLowerCase().indexOf(dirNode.key.toLowerCase() + "\\") === 0) {
-            return true;
-          }
-          return !isSystemOrHiddenPath(dirNode.key + "\\") && dirNode.fileCount <= 12;
-        }, [expandedDirs, fileFilter, selectedFile]);
-
-        var toggleDir = React.useCallback(function (dirNode) {
-          setExpandedDirs(function (prev) {
-            var next = Object.assign({}, prev);
-            next[dirNode.key] = !isDirExpanded(dirNode);
-            return next;
-          });
-        }, [isDirExpanded]);
-
-        var setAllDirsExpanded = React.useCallback(function (expand) {
-          var map = {};
-          var walk = function (node) {
-            for (var i = 0; i < node.dirs.length; i++) {
-              map[node.dirs[i].key] = expand;
-              walk(node.dirs[i]);
+          var base = (showSystemFiles || kw) ? allGroups : userGroups;
+          if (!kw) return base;
+          var out = [];
+          for (var i = 0; i < base.length; i++) {
+            var g = base[i];
+            var matched = g.files.filter(function (f) {
+              return f.path.toLowerCase().indexOf(kw) >= 0;
+            });
+            if (matched.length > 0) {
+              out.push(Object.assign({}, g, { files: matched }));
             }
-          };
-          walk(fileTree);
-          setExpandedDirs(map);
-        }, [fileTree]);
+          }
+          return out;
+        }, [allGroups, userGroups, showSystemFiles, fileFilter]);
 
-        // 噪声治理结构化统计与分组
+        var recentUserFiles = React.useMemo(function () {
+          var arr = [];
+          for (var i = 0; i < userGroups.length; i++) {
+            for (var j = 0; j < userGroups[i].files.length; j++) {
+              arr.push(userGroups[i].files[j]);
+            }
+          }
+          arr.sort(function (a, b) { return b.version_count - a.version_count || a.name.localeCompare(b.name); });
+          return arr.slice(0, 8);
+        }, [userGroups]);
+
         var noiseStats = React.useMemo(function () {
           var suggest = 0, autoMuted = 0, normal = 0;
-          var procs = {};
           for (var i = 0; i < noiseList.length; i++) {
-            var c = noiseList[i];
-            if (c.decision === "suggest") suggest++;
-            else if (c.decision === "auto_muted") autoMuted++;
+            if (noiseList[i].decision === "suggest") suggest++;
+            else if (noiseList[i].decision === "auto_muted") autoMuted++;
             else normal++;
-            if (c.process) procs[c.process] = true;
           }
-          return {
-            total: noiseList.length,
-            suggest: suggest,
-            autoMuted: autoMuted,
-            normal: normal,
-            processCount: Object.keys(procs).length
-          };
+          return { total: noiseList.length, suggest: suggest, autoMuted: autoMuted, normal: normal };
         }, [noiseList]);
 
-        var noiseStatusFiltered = React.useMemo(function () {
+        var noiseFiltered = React.useMemo(function () {
           var kw = noiseSearch.trim().toLowerCase();
           return noiseList.filter(function (c) {
             if (noiseFilter !== "all" && c.decision !== noiseFilter) return false;
@@ -871,28 +752,25 @@ window.__ModuleLoader__.load({
 
         var noiseGroups = React.useMemo(function () {
           var map = {};
-          for (var i = 0; i < noiseStatusFiltered.length; i++) {
-            var c = noiseStatusFiltered[i];
+          for (var i = 0; i < noiseFiltered.length; i++) {
+            var c = noiseFiltered[i];
             var key = noiseGroupBy === "process" ? (c.process || "未知进程") : extractNoiseDirGroup(c.pattern || c.sample_path);
-            if (!map[key]) map[key] = { key: key, items: [], suggestCount: 0, maxScore: 0 };
+            if (!map[key]) map[key] = { key: key, items: [], suggestCount: 0 };
             map[key].items.push(c);
             if (c.decision === "suggest") map[key].suggestCount++;
-            if (Number(c.score || 0) > map[key].maxScore) map[key].maxScore = Number(c.score || 0);
           }
           return Object.keys(map)
             .map(function (k) { return map[k]; })
-            .sort(function (a, b) {
-              return b.suggestCount - a.suggestCount || b.items.length - a.items.length || a.key.localeCompare(b.key);
-            });
-        }, [noiseStatusFiltered, noiseGroupBy]);
+            .sort(function (a, b) { return b.suggestCount - a.suggestCount || b.items.length - a.items.length || a.key.localeCompare(b.key); });
+        }, [noiseFiltered, noiseGroupBy]);
 
         var visibleNoiseItems = React.useMemo(function () {
-          if (noiseSelectedGroup === "__all__") return noiseStatusFiltered;
+          if (noiseSelectedGroup === "__all__") return noiseFiltered;
           for (var i = 0; i < noiseGroups.length; i++) {
             if (noiseGroups[i].key === noiseSelectedGroup) return noiseGroups[i].items;
           }
-          return noiseStatusFiltered;
-        }, [noiseStatusFiltered, noiseGroups, noiseSelectedGroup]);
+          return noiseFiltered;
+        }, [noiseFiltered, noiseGroups, noiseSelectedGroup]);
 
         var visibleEvents = React.useMemo(function () {
           return events.filter(function (e) {
@@ -906,57 +784,48 @@ window.__ModuleLoader__.load({
         }, [events, evTypeFilter]);
 
         var pids = (status.data && status.data.monitored_pids) || [];
+        var userFileCount = files.length - hiddenSystemFileCount;
 
-        /* ── MD3 Top App Bar ───────────────────────────────────── */
+        /* ── 顶部清爽 MD3 下划线导航栏（零嵌套气泡） ────────────── */
         var topBar = h(
           "div",
-          { className: "fss-appbar" },
+          { className: "fss-topbar" },
           h(
             "div",
-            { className: "fss-appbar-left" },
-            showTitle
-              ? h(
-                  "div",
-                  { style: { display: "flex", alignItems: "center", gap: 11 } },
-                  h("span", { className: "fss-brand-tile" }, IconHistory({ size: 19 })),
-                  h("h1", { className: "fss-title" }, "文件快照")
-                )
-              : null,
+            { className: "fss-topbar-left" },
+            showTitle ? h("h1", { className: "fss-title" }, "文件快照") : null,
             h(
               "div",
-              { className: "fss-seg", role: "tablist" },
+              { className: "fss-tabs", role: "tablist" },
               h(
                 "button",
                 {
                   type: "button",
-                  className: "fss-seg-btn" + (tab === "snapshots" ? " active" : ""),
+                  className: "fss-tab" + (tab === "snapshots" ? " active" : ""),
                   onClick: function () { setTab("snapshots"); }
                 },
-                tab === "snapshots" ? IconCheck() : null,
-                "文件快照",
-                h("span", { className: "fss-badge" }, String(files.length))
+                "快照",
+                h("span", { className: "fss-tab-num" }, String(userFileCount))
               ),
               h(
                 "button",
                 {
                   type: "button",
-                  className: "fss-seg-btn" + (tab === "noise" ? " active" : ""),
+                  className: "fss-tab" + (tab === "noise" ? " active" : ""),
                   onClick: function () { setTab("noise"); loadNoise(); }
                 },
-                tab === "noise" ? IconCheck() : null,
                 "噪声治理",
-                h("span", { className: "fss-badge warn" }, String(noiseStats.suggest || noiseStats.total))
+                h("span", { className: "fss-tab-num" }, String(noiseStats.suggest || noiseStats.total))
               ),
               h(
                 "button",
                 {
                   type: "button",
-                  className: "fss-seg-btn" + (tab === "events" ? " active" : ""),
+                  className: "fss-tab" + (tab === "events" ? " active" : ""),
                   onClick: function () { setTab("events"); }
                 },
-                tab === "events" ? IconCheck() : null,
-                "实时事件与进程",
-                h("span", { className: "fss-badge live" }, String(pids.length) + " PID")
+                "进程与事件",
+                h("span", { className: "fss-tab-num" }, String(pids.length))
               )
             )
           ),
@@ -966,23 +835,20 @@ window.__ModuleLoader__.load({
             h(
               "span",
               {
-                className: "fss-chip " + (status.online === true ? "online" : status.online === false ? "offline" : ""),
+                className: "fss-status-txt " + (status.online === true ? "online" : status.online === false ? "offline" : ""),
                 title: status.data ? status.data.repo_path : status.error
               },
               h("span", { className: "fss-dot" }),
-              status.online === true ? "fssentryd 运行中" : status.online === false ? "未连接 fssentryd" : "连接中…"
+              status.online === true ? "运行中" : status.online === false ? "未连接" : "连接中"
             ),
             h(
               "button",
               {
                 type: "button",
-                className: "fss-btn tonal",
+                className: "fss-btn",
                 onClick: function () {
                   apiPost("/api/config/reload", {})
-                    .then(function (r) {
-                      flash("配置已热重载（白名单 " + r.process_count + " 项）", "ok");
-                      loadStatus();
-                    })
+                    .then(function (r) { flash("配置已热重载（白名单 " + r.process_count + " 项）", "ok"); loadStatus(); })
                     .catch(function (e) { flash("重载失败: " + e.message, "err"); });
                 }
               },
@@ -995,12 +861,11 @@ window.__ModuleLoader__.load({
                 className: "fss-btn",
                 onClick: function () {
                   loadStatus();
-                  loadFiles(false);
+                  loadFiles();
                   loadNoise();
                   if (selectedFile) openFile(selectedFile, selectedBranch);
                 }
               },
-              IconRefresh(),
               "刷新"
             )
           )
@@ -1009,7 +874,7 @@ window.__ModuleLoader__.load({
         var noticeBar = notice
           ? h(
               "div",
-              { className: "fss-banner " + notice.kind },
+              { className: "fss-strip " + notice.kind },
               h("span", null, notice.text),
               h("button", { type: "button", className: "fss-btn sm", onClick: function () { setNotice(null); } }, "关闭")
             )
@@ -1018,7 +883,7 @@ window.__ModuleLoader__.load({
         var confirmBar = pendingConfirm
           ? h(
               "div",
-              { className: "fss-banner warn" },
+              { className: "fss-strip warn" },
               h("span", null, pendingConfirm.message),
               h(
                 "div",
@@ -1028,72 +893,24 @@ window.__ModuleLoader__.load({
                   {
                     type: "button",
                     className: "fss-btn sm filled",
-                    onClick: function () {
-                      var fn = pendingConfirm.onConfirm;
-                      setPendingConfirm(null);
-                      fn();
-                    }
+                    onClick: function () { var fn = pendingConfirm.onConfirm; setPendingConfirm(null); fn(); }
                   },
-                  "确认执行"
+                  "确认"
                 ),
                 h("button", { type: "button", className: "fss-btn sm", onClick: function () { setPendingConfirm(null); } }, "取消")
               )
             )
           : null;
 
-        /* ── 递归渲染可折叠目录树 ──────────────────────────────── */
-        function renderTreeNode(dirNode) {
-          var open = isDirExpanded(dirNode);
-          return h(
-            "div",
-            { key: dirNode.key },
-            h(
-              "div",
-              {
-                className: "fss-tree-dir",
-                title: dirNode.key,
-                onClick: function () { toggleDir(dirNode); }
-              },
-              h("span", { className: "fss-tree-chevron" + (open ? " open" : "") }, IconChevron()),
-              h("span", { className: "fss-tree-folder-ico" }, IconFolder()),
-              h("span", { className: "fss-tree-dir-name" }, dirNode.label),
-              h("span", { className: "fss-badge" }, String(dirNode.fileCount))
-            ),
-            open
-              ? h(
-                  "div",
-                  { className: "fss-tree-guide" },
-                  dirNode.dirs.map(renderTreeNode),
-                  dirNode.files.map(function (f) {
-                    return h(
-                      "div",
-                      {
-                        key: f.path,
-                        className: "fss-tree-file" + (f.path === selectedFile ? " active" : ""),
-                        title: f.path,
-                        onClick: function () { openFile(f.path, ""); }
-                      },
-                      h("span", { className: "fss-tree-file-ico" }, IconFile()),
-                      h("span", { className: "fss-tree-file-name" }, f.name),
-                      h("span", { className: "fss-badge" }, f.version_count + "v")
-                    );
-                  })
-                )
-              : null
-          );
-        }
-
+        /* ── Diff / 原文渲染 ──────────────────────────────────── */
         var renderViewerContent = function () {
-          if (!selectedFile || selectedVersion === null) {
-            return h("div", { className: "fss-empty" }, "在左侧目录树中选择文件，即可查看版本时间线、可视化行级 Diff 或一键恢复");
-          }
           if (viewer.loading) return h("div", { className: "fss-empty" }, "加载中…");
           if (viewer.error) return h("div", { className: "fss-empty" }, "加载失败: " + viewer.error);
 
           if (viewMode === "diff" && viewer.diff) {
-            if (viewer.diff.is_binary) return h("div", { className: "fss-empty" }, "二进制文件，不支持文本行级 Diff");
+            if (viewer.diff.is_binary) return h("div", { className: "fss-empty" }, "二进制文件，不支持文本行级对比");
             if (!viewer.diff.hunks || viewer.diff.hunks.length === 0) {
-              return h("div", { className: "fss-empty" }, "所选两个版本内容完全一致，无差异");
+              return h("div", { className: "fss-empty" }, "所选两个版本内容一致，无差异");
             }
             return viewer.diff.hunks.map(function (hk, idx) {
               return h(
@@ -1129,66 +946,372 @@ window.__ModuleLoader__.load({
           }
 
           if (viewMode === "show" && viewer.show) {
-            if (viewer.show.is_binary) {
-              return h("div", { className: "fss-empty" }, "二进制文件（" + formatBytes(viewer.show.size) + "）");
-            }
+            if (viewer.show.is_binary) return h("div", { className: "fss-empty" }, "二进制文件（" + formatBytes(viewer.show.size) + "）");
             return h("pre", { className: "fss-pre" }, viewer.show.content || "");
           }
           return null;
         };
 
-        var breadcrumbParts = selectedFile ? selectedFile.split(/[\\/]+/).filter(Boolean) : [];
-        var breadcrumbFile = breadcrumbParts.length > 0 ? breadcrumbParts[breadcrumbParts.length - 1] : "";
-        var breadcrumbParents = breadcrumbParts.slice(0, -1);
-
-        /* ── Tab 1: 结构化目录树 + 版本时间线 + 宽屏 Diff ──────── */
-        var snapshotsPanel = h(
+        /* ── Tab 1: 渐进式文件快照视图（左侧折叠目录 + 右侧概览 / 聚焦 Diff） ── */
+        var overviewStage = h(
           "div",
-          { className: "fss-grid" },
-          // 卡片 1：结构化目录树
+          { className: "fss-overview" },
           h(
             "div",
-            { className: "fss-pane" },
-            h(
-              "div",
-              { className: "fss-pane-head" },
-              h(
-                "div",
-                { className: "fss-pane-head-row" },
-                h("span", { className: "fss-pane-title" }, "文件导航 (" + filteredFiles.length + ")"),
-                h(
+            { className: "fss-ov-head" },
+            h("h2", { className: "fss-ov-title" }, "工作区快照概览"),
+            h("div", { className: "fss-ov-sub" }, "从左侧展开工作目录，或点击下方文件进入对比与版本回滚。")
+          ),
+          h(
+            "div",
+            { className: "fss-ov-metrics" },
+            h("div", null, h("div", { className: "fss-ov-mval" }, String(userGroups.length)), h("div", { className: "fss-ov-mlbl" }, "工作目录")),
+            h("div", null, h("div", { className: "fss-ov-mval" }, String(userFileCount)), h("div", { className: "fss-ov-mlbl" }, "工作区文件")),
+            h("div", null, h("div", { className: "fss-ov-mval" }, String(pids.length)), h("div", { className: "fss-ov-mlbl" }, "监控进程 PID")),
+            hiddenSystemFileCount > 0
+              ? h("div", null, h("div", { className: "fss-ov-mval", style: { color: "var(--md-on-surface-variant)" } }, String(hiddenSystemFileCount)), h("div", { className: "fss-ov-mlbl" }, "已折叠系统/缓存文件"))
+              : null
+          ),
+          h(
+            "div",
+            { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "10px 0 18px", borderBottom: "1px solid var(--md-hairline)", marginBottom: 20, flexWrap: "wrap" } },
+            repoEdit.editing
+              ? h(
                   "div",
-                  { className: "fss-actions", style: { gap: 4 } },
+                  { className: "fss-actions", style: { flex: 1, minWidth: 280 } },
+                  h("span", { style: { fontSize: 12.5, color: "var(--md-on-surface-variant)" } }, "快照仓库:"),
+                  h("input", {
+                    type: "text",
+                    className: "fss-input fss-mono",
+                    style: { flex: 1, minWidth: 240 },
+                    placeholder: "例如 D:\\fssentry-repo",
+                    value: repoEdit.value,
+                    onChange: function (e) { setRepoEdit({ editing: true, value: e.target.value }); }
+                  }),
+                  h(
+                    "button",
+                    {
+                      type: "button",
+                      className: "fss-btn sm filled",
+                      disabled: !repoEdit.value.trim(),
+                      onClick: function () {
+                        apiPost("/api/config/repo", { repo_path: repoEdit.value.trim() })
+                          .then(function (r) {
+                            setRepoEdit({ editing: false, value: r.repo_path });
+                            flash("快照仓库已切换至 " + r.repo_path, "ok");
+                            setSelectedFile("");
+                            loadStatus();
+                            loadFiles();
+                          })
+                          .catch(function (e) { flash("修改仓库路径失败: " + e.message, "err"); });
+                      }
+                    },
+                    "保存并切换"
+                  ),
+                  h("button", { type: "button", className: "fss-btn sm", onClick: function () { setRepoEdit({ editing: false, value: "" }); } }, "取消")
+                )
+              : [
                   h(
                     "div",
-                    { className: "fss-seg sm" },
-                    h(
-                      "button",
-                      {
-                        type: "button",
-                        className: "fss-seg-btn" + (fileViewMode === "tree" ? " active" : ""),
-                        onClick: function () { setFileViewMode("tree"); }
-                      },
-                      "目录树"
-                    ),
-                    h(
-                      "button",
-                      {
-                        type: "button",
-                        className: "fss-seg-btn" + (fileViewMode === "flat" ? " active" : ""),
-                        onClick: function () { setFileViewMode("flat"); }
-                      },
-                      "列表"
-                    )
+                    { key: "path", style: { fontSize: 12.5, color: "var(--md-on-surface-variant)", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } },
+                    "快照仓库位置: ",
+                    h("span", { className: "fss-mono", style: { color: "var(--md-on-surface)" } }, (status.data && status.data.repo_path) || "—")
                   ),
-                  fileViewMode === "tree"
-                    ? [
-                        h("button", { key: "exp", type: "button", className: "fss-btn icon", title: "展开全部目录", onClick: function () { setAllDirsExpanded(true); } }, "⊞"),
-                        h("button", { key: "col", type: "button", className: "fss-btn icon", title: "折叠全部目录", onClick: function () { setAllDirsExpanded(false); } }, "⊟")
-                      ]
-                    : null
-                )
+                  h(
+                    "button",
+                    {
+                      key: "edit",
+                      type: "button",
+                      className: "fss-btn sm outlined",
+                      onClick: function () { setRepoEdit({ editing: true, value: (status.data && status.data.repo_path) || "" }); }
+                    },
+                    "修改路径"
+                  )
+                ]
+          ),
+          h("div", { className: "fss-section-lbl", style: { paddingLeft: 0, marginBottom: 6 } }, "最近活跃的工作区文件"),
+          recentUserFiles.length === 0
+            ? h("div", { className: "fss-empty", style: { textAlign: "left", padding: "16px 0" } }, status.online === false ? "请先启动 fssentryd 守护进程" : "暂无工作区文件记录，编辑代码后将自动捕获快照。")
+            : recentUserFiles.map(function (f) {
+                return h(
+                  "div",
+                  { key: f.path, className: "fss-list-row", onClick: function () { openFile(f.path, ""); } },
+                  h(
+                    "div",
+                    { style: { minWidth: 0, flex: 1 } },
+                    h("div", { style: { fontWeight: 500, fontSize: 13.5 } }, f.name),
+                    h("div", { className: "fss-mono", style: { fontSize: 11.5, color: "var(--md-on-surface-variant)", marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, f.dir)
+                  ),
+                  h("span", { className: "fss-row-meta" }, f.version_count + " 个版本")
+                );
+              })
+        );
+
+        var fileFocusedStage = h(
+          "div",
+          { className: "fss-stage" },
+          // 单行清爽头部：返回概览 + 面包屑 + 对比切换 + 主操作
+          h(
+            "div",
+            { className: "fss-file-bar" },
+            h(
+              "div",
+              { className: "fss-actions", style: { minWidth: 0, flex: 1 } },
+              h(
+                "button",
+                {
+                  type: "button",
+                  className: "fss-btn sm",
+                  onClick: function () { setSelectedFile(""); setVersions([]); setBranches([]); setSelectedVersion(null); }
+                },
+                "← 概览"
               ),
+              h(
+                "div",
+                { className: "fss-crumbs fss-mono", title: selectedFile },
+                h("span", { style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, splitPath(selectedFile).dir.replace(/^[A-Za-z]:\\Users\\[^\\]+\\/i, "~\\")),
+                h("span", { style: { opacity: 0.4 } }, "\\"),
+                h("span", { className: "fss-crumb-file" }, splitPath(selectedFile).name)
+              )
+            ),
+            h(
+              "div",
+              { className: "fss-actions" },
+              h(
+                "button",
+                {
+                  type: "button",
+                  className: "fss-btn sm" + (showVerDrawer ? " tonal" : ""),
+                  onClick: function () { setShowVerDrawer(!showVerDrawer); }
+                },
+                "版本历史 (" + versions.length + ")"
+              ),
+              h(
+                "button",
+                {
+                  type: "button",
+                  className: "fss-btn sm",
+                  onClick: function () {
+                    if (globalThis.navigator && globalThis.navigator.clipboard) {
+                      globalThis.navigator.clipboard.writeText(selectedFile).then(function () { flash("已复制路径", "ok"); }).catch(function () {});
+                    }
+                  }
+                },
+                "复制路径"
+              )
+            )
+          ),
+          h(
+            "div",
+            { className: "fss-file-bar", style: { paddingTop: 7, paddingBottom: 7, background: "var(--md-surface-low)" } },
+            h(
+              "div",
+              { className: "fss-actions" },
+              h(
+                "button",
+                {
+                  type: "button",
+                  className: "fss-btn sm" + (viewMode === "diff" ? " tonal" : ""),
+                  onClick: function () { setViewMode("diff"); }
+                },
+                "行级对比"
+              ),
+              h(
+                "button",
+                {
+                  type: "button",
+                  className: "fss-btn sm" + (viewMode === "show" ? " tonal" : ""),
+                  onClick: function () { setViewMode("show"); }
+                },
+                "版本原文"
+              ),
+              viewMode === "diff" && versions.length > 0
+                ? [
+                    h(
+                      "select",
+                      {
+                        key: "from",
+                        className: "fss-select",
+                        value: diffFrom !== null ? String(diffFrom) : "",
+                        onChange: function (e) { setDiffFrom(Number(e.target.value)); }
+                      },
+                      versions.map(function (v) { return h("option", { key: v.version, value: String(v.version) }, "v" + v.version); })
+                    ),
+                    h("span", { key: "arr", style: { opacity: 0.5 } }, "→"),
+                    h(
+                      "select",
+                      {
+                        key: "to",
+                        className: "fss-select",
+                        value: String(diffTo),
+                        onChange: function (e) { setDiffTo(e.target.value === "working" ? "working" : Number(e.target.value)); }
+                      },
+                      [h("option", { key: "working", value: "working" }, "working (磁盘当前)")].concat(
+                        versions.map(function (v) { return h("option", { key: v.version, value: String(v.version) }, "v" + v.version); })
+                      )
+                    )
+                  ]
+                : null
+            ),
+            h(
+              "div",
+              { className: "fss-actions" },
+              viewer.diff && !viewer.diff.is_binary
+                ? h(
+                    "span",
+                    { className: "fss-mono", style: { fontSize: 12, marginRight: 4 } },
+                    h("span", { style: { color: "var(--md-green)", marginRight: 6 } }, "+" + viewer.diff.added),
+                    h("span", { style: { color: "var(--md-red)" } }, "-" + viewer.diff.removed)
+                  )
+                : null,
+              h(
+                "button",
+                {
+                  type: "button",
+                  className: "fss-btn sm filled",
+                  disabled: selectedVersion === null || Boolean(selectedBranch),
+                  onClick: function () {
+                    setPendingConfirm({
+                      message: "确认将 \"" + splitPath(selectedFile).name + "\" 恢复到 v" + selectedVersion + "？（后续版本自动备份到分支）",
+                      onConfirm: function () {
+                        apiPost("/api/restore", { path: selectedFile, version: selectedVersion })
+                          .then(function (r) {
+                            flash(r.created_branch ? "已恢复到 v" + r.version + "，原后续版本已备份至 " + r.created_branch : "已恢复到 v" + r.version, "ok");
+                            openFile(selectedFile, "");
+                            loadFiles();
+                          })
+                          .catch(function (e) { flash("恢复失败: " + e.message, "err"); });
+                      }
+                    });
+                  }
+                },
+                "恢复到 v" + (selectedVersion !== null ? selectedVersion : "")
+              ),
+              h(
+                "button",
+                {
+                  type: "button",
+                  className: "fss-btn sm danger",
+                  onClick: function () {
+                    setPendingConfirm({
+                      message: "确认删除 \"" + splitPath(selectedFile).name + "\" 的全部历史快照？（不影响磁盘文件）",
+                      onConfirm: function () {
+                        apiPost("/api/file/delete", { path: selectedFile })
+                          .then(function () {
+                            flash("已删除快照记录", "ok");
+                            setSelectedFile("");
+                            setVersions([]);
+                            setBranches([]);
+                            setSelectedVersion(null);
+                            loadFiles();
+                          })
+                          .catch(function (e) { flash("删除失败: " + e.message, "err"); });
+                      }
+                    });
+                  }
+                },
+                "删除"
+              )
+            )
+          ),
+          h(
+            "div",
+            { className: "fss-file-workspace" },
+            showVerDrawer
+              ? h(
+                  "div",
+                  { className: "fss-ver-drawer" },
+                  branches.length > 0
+                    ? h(
+                        "div",
+                        { style: { padding: "8px 10px", borderBottom: "1px solid var(--md-hairline)" } },
+                        h("div", { className: "fss-section-lbl", style: { padding: "2px 4px 6px" } }, "分支"),
+                        h(
+                          "div",
+                          { className: "fss-row" + (selectedBranch === "" ? " active" : ""), onClick: function () { openFile(selectedFile, ""); } },
+                          h("span", { className: "fss-row-title" }, "main")
+                        ),
+                        branches.map(function (b) {
+                          return h(
+                            "div",
+                            { key: b, className: "fss-row" + (selectedBranch === b ? " active" : "") },
+                            h("span", { className: "fss-row-title", title: b, onClick: function () { openFile(selectedFile, b); } }, b),
+                            h(
+                              "button",
+                              {
+                                type: "button",
+                                className: "fss-btn sm",
+                                onClick: function () {
+                                  setPendingConfirm({
+                                    message: "切换分支 \"" + b + "\" 为主线？",
+                                    onConfirm: function () {
+                                      apiPost("/api/branch/switch", { path: selectedFile, branch: b })
+                                        .then(function () { flash("已切换至 " + b, "ok"); openFile(selectedFile, ""); loadFiles(); })
+                                        .catch(function (e) { flash(e.message, "err"); });
+                                    }
+                                  });
+                                }
+                              },
+                              "切"
+                            ),
+                            h(
+                              "button",
+                              {
+                                type: "button",
+                                className: "fss-btn sm danger",
+                                onClick: function () {
+                                  setPendingConfirm({
+                                    message: "删除分支 \"" + b + "\"？",
+                                    onConfirm: function () {
+                                      apiPost("/api/branch/delete", { path: selectedFile, branch: b })
+                                        .then(function () { flash("已删除分支 " + b, "ok"); openFile(selectedFile, ""); })
+                                        .catch(function (e) { flash(e.message, "err"); });
+                                    }
+                                  });
+                                }
+                              },
+                              "删"
+                            )
+                          );
+                        })
+                      )
+                    : null,
+                  h(
+                    "div",
+                    { className: "fss-rail-scroll" },
+                    versions.slice().reverse().map(function (v) {
+                      return h(
+                        "div",
+                        {
+                          key: v.version,
+                          className: "fss-ver-row" + (v.version === selectedVersion ? " active" : ""),
+                          onClick: function () { setSelectedVersion(v.version); setDiffFrom(v.version); }
+                        },
+                        h(
+                          "div",
+                          { style: { display: "flex", justifyContent: "space-between", alignItems: "baseline" } },
+                          h("span", { style: { fontWeight: 600, fontSize: 13 } }, "v" + v.version),
+                          h("span", { className: "fss-row-meta" }, formatBytes(v.file_size))
+                        ),
+                        h("div", { className: "fss-row-meta", style: { marginTop: 2 } }, formatTime(v.timestamp))
+                      );
+                    })
+                  )
+                )
+              : null,
+            h("div", { className: "fss-viewer" }, renderViewerContent())
+          )
+        );
+
+        var snapshotsPanel = h(
+          "div",
+          { className: "fss-body" },
+          h(
+            "div",
+            { className: "fss-rail" },
+            h(
+              "div",
+              { className: "fss-rail-head" },
               h(
                 "div",
                 { className: "fss-search-wrap" },
@@ -1196,643 +1319,290 @@ window.__ModuleLoader__.load({
                 h("input", {
                   type: "search",
                   className: "fss-search",
-                  placeholder: "搜索文件名或目录…",
+                  placeholder: "搜索文件或目录…",
                   value: fileFilter,
                   onChange: function (e) { setFileFilter(e.target.value); }
                 })
-              ),
-              h(
-                "div",
-                { className: "fss-actions", style: { gap: 6 } },
-                h(
-                  "button",
-                  {
-                    type: "button",
-                    className: "fss-chip filter" + (hideSystemFiles ? " active" : ""),
-                    onClick: function () { setHideSystemFiles(!hideSystemFiles); }
-                  },
-                  hideSystemFiles ? IconCheck() : null,
-                  "仅看工作目录"
-                ),
-                h(
-                  "button",
-                  {
-                    type: "button",
-                    className: "fss-chip filter" + (multiVerOnly ? " active" : ""),
-                    onClick: function () { setMultiVerOnly(!multiVerOnly); }
-                  },
-                  multiVerOnly ? IconCheck() : null,
-                  "仅多版本 (≥2v)"
-                )
               )
             ),
             h(
               "div",
-              { className: "fss-scroll" },
-              filteredFiles.length === 0
-                ? h("div", { className: "fss-empty" }, status.online === false ? "请先启动 fssentryd 服务" : "当前筛选条件下无文件")
-                : fileViewMode === "tree"
-                  ? [
-                      fileTree.dirs.map(renderTreeNode),
-                      fileTree.files.map(function (f) {
-                        return h(
-                          "div",
-                          {
-                            key: f.path,
-                            className: "fss-tree-file" + (f.path === selectedFile ? " active" : ""),
-                            title: f.path,
-                            onClick: function () { openFile(f.path, ""); }
-                          },
-                          h("span", { className: "fss-tree-file-ico" }, IconFile()),
-                          h("span", { className: "fss-tree-file-name" }, f.name),
-                          h("span", { className: "fss-badge" }, f.version_count + "v")
-                        );
-                      })
-                    ]
-                  : filteredFiles.map(function (f) {
-                      var sp = splitPath(f.path);
-                      return h(
-                        "div",
-                        {
-                          key: f.path,
-                          className: "fss-item" + (f.path === selectedFile ? " active" : ""),
-                          onClick: function () { openFile(f.path, ""); }
-                        },
-                        h(
-                          "div",
-                          { className: "fss-item-top" },
-                          h("span", { className: "fss-item-title", title: f.path }, sp.name),
-                          h("span", { className: "fss-badge" }, f.version_count + "v")
-                        ),
-                        h("div", { className: "fss-item-sub", title: sp.dir }, sp.dir)
-                      );
-                    })
-            )
-          ),
-          // 卡片 2：版本与分支
-          h(
-            "div",
-            { className: "fss-pane" },
-            h(
-              "div",
-              { className: "fss-pane-head" },
-              h(
-                "div",
-                { className: "fss-pane-head-row" },
-                h("span", { className: "fss-pane-title" }, "版本时间线"),
-                h("span", { className: "fss-badge" }, versions.length + " 个")
-              ),
-              h("div", { className: "fss-item-sub", title: selectedFile }, selectedFile ? splitPath(selectedFile).name : "未选择文件")
-            ),
-            branches.length > 0
-              ? h(
-                  "div",
-                  { className: "fss-branch-box" },
-                  h(
-                    "div",
-                    {
-                      className: "fss-branch-row" + (selectedBranch === "" ? " active" : ""),
-                      style: { cursor: "pointer" },
-                      onClick: function () { openFile(selectedFile, ""); }
-                    },
-                    h("span", null, "main (主线)")
-                  ),
-                  branches.map(function (b) {
+              { className: "fss-rail-scroll" },
+              h("div", { className: "fss-section-lbl" }, "工作目录"),
+              visibleGroups.length === 0
+                ? h("div", { className: "fss-empty", style: { padding: "24px 12px" } }, "暂无匹配目录")
+                : visibleGroups.map(function (g) {
+                    var open = Boolean(fileFilter.trim()) || Boolean(expandedDirs[g.key]);
                     return h(
                       "div",
-                      { key: b, className: "fss-branch-row" + (selectedBranch === b ? " active" : "") },
+                      { key: g.key },
                       h(
-                        "span",
-                        {
-                          style: { cursor: "pointer", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-                          title: b,
-                          onClick: function () { openFile(selectedFile, b); }
-                        },
-                        b
-                      ),
-                      h(
-                        "span",
-                        { style: { display: "inline-flex", gap: 4, flexShrink: 0 } },
-                        h(
-                          "button",
-                          {
-                            type: "button",
-                            className: "fss-btn sm tonal",
-                            onClick: function () {
-                              setPendingConfirm({
-                                message: "将分支 \"" + b + "\" 切换为主线？（主线后续版本将自动备份）",
-                                onConfirm: function () {
-                                  apiPost("/api/branch/switch", { path: selectedFile, branch: b })
-                                    .then(function () {
-                                      flash("已切换至分支 " + b, "ok");
-                                      openFile(selectedFile, "");
-                                      loadFiles(false);
-                                    })
-                                    .catch(function (e) { flash("切换失败: " + e.message, "err"); });
-                                }
-                              });
-                            }
-                          },
-                          "切换"
-                        ),
-                        h(
-                          "button",
-                          {
-                            type: "button",
-                            className: "fss-btn sm text-danger",
-                            onClick: function () {
-                              setPendingConfirm({
-                                message: "确定删除分支 \"" + b + "\"？此操作不可撤销。",
-                                onConfirm: function () {
-                                  apiPost("/api/branch/delete", { path: selectedFile, branch: b })
-                                    .then(function () {
-                                      flash("已删除分支 " + b, "ok");
-                                      openFile(selectedFile, "");
-                                    })
-                                    .catch(function (e) { flash("删除失败: " + e.message, "err"); });
-                                }
-                              });
-                            }
-                          },
-                          "删"
-                        )
-                      )
-                    );
-                  })
-                )
-              : null,
-            h(
-              "div",
-              { className: "fss-scroll" },
-              versions.length === 0
-                ? h("div", { className: "fss-empty" }, "无版本记录")
-                : h(
-                    "div",
-                    { className: "fss-ver-list" },
-                    versions.slice().reverse().map(function (v) {
-                      return h(
                         "div",
                         {
-                          key: v.version,
-                          className: "fss-ver-item" + (v.version === selectedVersion ? " active" : ""),
+                          className: "fss-row",
+                          title: g.dir,
                           onClick: function () {
-                            setSelectedVersion(v.version);
-                            setDiffFrom(v.version);
+                            setExpandedDirs(function (prev) {
+                              var next = Object.assign({}, prev);
+                              next[g.key] = !open;
+                              return next;
+                            });
                           }
                         },
-                        h(
-                          "div",
-                          { className: "fss-item-top" },
-                          h("span", { style: { fontWeight: 600 } }, "v" + v.version),
-                          h("span", { className: "fss-badge" }, formatBytes(v.file_size))
-                        ),
-                        h("div", { className: "fss-item-sub" }, formatTime(v.timestamp))
-                      );
-                    })
-                  )
-            )
-          ),
-          // 卡片 3：面包屑 + Diff / 原文工作区
-          h(
-            "div",
-            { className: "fss-pane" },
-            selectedFile
+                        h("span", { className: "fss-chevron" + (open ? " open" : "") }, IconChevron()),
+                        h("span", { style: { color: "var(--md-primary)", display: "inline-flex", opacity: 0.85 } }, IconFolder()),
+                        h("span", { className: "fss-row-title" }, g.label),
+                        h("span", { className: "fss-row-meta" }, String(g.files.length))
+                      ),
+                      open
+                        ? h(
+                            "div",
+                            { className: "fss-children" },
+                            g.files.map(function (f) {
+                              return h(
+                                "div",
+                                {
+                                  key: f.path,
+                                  className: "fss-row" + (f.path === selectedFile ? " active" : ""),
+                                  title: f.path,
+                                  onClick: function () { openFile(f.path, ""); }
+                                },
+                                h("span", { className: "fss-row-title" }, f.name),
+                                h("span", { className: "fss-row-meta" }, f.version_count + "v")
+                              );
+                            })
+                          )
+                        : null
+                    );
+                  })
+            ),
+            hiddenSystemFileCount > 0
               ? h(
                   "div",
-                  { className: "fss-crumb-bar" },
+                  { className: "fss-rail-foot" },
+                  h("span", null, showSystemFiles ? "已显示系统/缓存目录" : "已隐藏 " + hiddenSystemFileCount + " 个缓存文件"),
                   h(
-                    "div",
-                    { className: "fss-crumbs", title: selectedFile },
-                    breadcrumbParents.map(function (seg, idx) {
-                      return h(
-                        React.Fragment || "span",
-                        { key: idx },
-                        h("span", { className: "fss-crumb-seg" }, seg),
-                        h("span", { className: "fss-crumb-sep" }, "›")
-                      );
-                    }),
-                    h("span", { className: "fss-crumb-file" }, breadcrumbFile)
-                  ),
-                  h(
-                    "div",
-                    { className: "fss-actions", style: { flexShrink: 0 } },
-                    h("span", { className: "fss-badge" }, selectedBranch || "main"),
-                    h(
-                      "button",
-                      {
-                        type: "button",
-                        className: "fss-btn sm",
-                        onClick: function () {
-                          if (globalThis.navigator && globalThis.navigator.clipboard) {
-                            globalThis.navigator.clipboard.writeText(selectedFile).then(function () {
-                              flash("已复制文件路径", "ok");
-                            }).catch(function () {});
-                          }
-                        }
-                      },
-                      "复制路径"
-                    )
+                    "button",
+                    {
+                      type: "button",
+                      className: "fss-btn sm",
+                      onClick: function () { setShowSystemFiles(!showSystemFiles); }
+                    },
+                    showSystemFiles ? "隐藏" : "查看"
                   )
                 )
-              : null,
-            h(
-              "div",
-              { className: "fss-viewer-bar" },
-              h(
-                "div",
-                { className: "fss-seg sm" },
-                h(
-                  "button",
-                  {
-                    type: "button",
-                    className: "fss-seg-btn" + (viewMode === "diff" ? " active" : ""),
-                    onClick: function () { setViewMode("diff"); }
-                  },
-                  viewMode === "diff" ? IconCheck() : null,
-                  "行级对比"
-                ),
-                h(
-                  "button",
-                  {
-                    type: "button",
-                    className: "fss-seg-btn" + (viewMode === "show" ? " active" : ""),
-                    onClick: function () { setViewMode("show"); }
-                  },
-                  viewMode === "show" ? IconCheck() : null,
-                  "版本原文"
-                )
-              ),
-              viewMode === "diff" && versions.length > 0
-                ? h(
-                    "div",
-                    { className: "fss-actions" },
-                    h(
-                      "select",
-                      {
-                        className: "fss-select",
-                        value: diffFrom !== null ? String(diffFrom) : "",
-                        onChange: function (e) { setDiffFrom(Number(e.target.value)); }
-                      },
-                      versions.map(function (v) {
-                        return h("option", { key: v.version, value: String(v.version) }, "v" + v.version);
-                      })
-                    ),
-                    h("span", { style: { opacity: 0.55 } }, "→"),
-                    h(
-                      "select",
-                      {
-                        className: "fss-select",
-                        value: String(diffTo),
-                        onChange: function (e) {
-                          setDiffTo(e.target.value === "working" ? "working" : Number(e.target.value));
-                        }
-                      },
-                      [h("option", { key: "working", value: "working" }, "working (当前磁盘)")].concat(
-                        versions.map(function (v) {
-                          return h("option", { key: v.version, value: String(v.version) }, "v" + v.version);
-                        })
-                      )
-                    )
-                  )
-                : null,
-              h(
-                "div",
-                { className: "fss-actions", style: { marginLeft: "auto" } },
-                viewer.diff && !viewer.diff.is_binary
-                  ? h(
-                      "span",
-                      { style: { display: "inline-flex", gap: 6, fontFamily: "'Cascadia Code',ui-monospace,Consolas,monospace", fontSize: 12 } },
-                      h("span", { className: "fss-badge live" }, "+" + viewer.diff.added),
-                      h("span", { className: "fss-badge err" }, "-" + viewer.diff.removed)
-                    )
-                  : null,
-                h(
-                  "button",
-                  {
-                    type: "button",
-                    className: "fss-btn filled",
-                    disabled: !selectedFile || selectedVersion === null || Boolean(selectedBranch),
-                    onClick: function () {
-                      setPendingConfirm({
-                        message: "确认将 \"" + selectedFile + "\" 恢复到 v" + selectedVersion + "？（后续版本会自动备份到新分支）",
-                        onConfirm: function () {
-                          apiPost("/api/restore", { path: selectedFile, version: selectedVersion })
-                            .then(function (r) {
-                              flash(
-                                r.created_branch
-                                  ? "已恢复到 v" + r.version + "，原后续版本已备份至分支 " + r.created_branch
-                                  : "已恢复到 v" + r.version,
-                                "ok"
-                              );
-                              openFile(selectedFile, "");
-                              loadFiles(false);
-                            })
-                            .catch(function (e) { flash("恢复失败: " + e.message, "err"); });
-                        }
-                      });
-                    }
-                  },
-                  "恢复到此版本"
-                ),
-                h(
-                  "button",
-                  {
-                    type: "button",
-                    className: "fss-btn text-danger",
-                    disabled: !selectedFile,
-                    onClick: function () {
-                      setPendingConfirm({
-                        message: "确认删除 \"" + selectedFile + "\" 的全部历史快照记录？（不影响磁盘文件）",
-                        onConfirm: function () {
-                          apiPost("/api/file/delete", { path: selectedFile })
-                            .then(function () {
-                              flash("已删除文件快照", "ok");
-                              setSelectedFile("");
-                              setVersions([]);
-                              setBranches([]);
-                              setSelectedVersion(null);
-                              loadFiles(false);
-                            })
-                            .catch(function (e) { flash("删除失败: " + e.message, "err"); });
-                        }
-                      });
-                    }
-                  },
-                  "删除快照"
-                )
-              )
-            ),
-            h("div", { className: "fss-viewer-body" }, renderViewerContent())
-          )
+              : null
+          ),
+          selectedFile ? fileFocusedStage : h("div", { className: "fss-stage" }, overviewStage)
         );
 
-        /* ── Tab 2: 结构化噪声治理（KPI 概览 + 左侧分组导航 + 右侧规则列表） ── */
+        /* ── Tab 2: 克制的噪声治理（左分组导航 + 右紧凑单行表，点击行展开明细） ── */
         var noisePanel = h(
           "div",
           { className: "fss-body" },
           h(
             "div",
-            { className: "fss-kpi-strip" },
+            { className: "fss-rail" },
             h(
               "div",
-              {
-                className: "fss-kpi" + (noiseFilter === "all" ? " active" : ""),
-                onClick: function () { setNoiseFilter("all"); setNoiseSelectedGroup("__all__"); }
-              },
-              h("div", null, h("div", { className: "fss-kpi-lbl" }, "全部规则候选"), h("div", { className: "fss-kpi-val" }, String(noiseStats.total))),
-              h("span", { className: "fss-badge" }, "全部")
+              { className: "fss-rail-head" },
+              h(
+                "div",
+                { className: "fss-search-wrap" },
+                h("span", { className: "fss-search-ico" }, IconSearch()),
+                h("input", {
+                  type: "search",
+                  className: "fss-search",
+                  placeholder: "搜索规则或进程…",
+                  value: noiseSearch,
+                  onChange: function (e) { setNoiseSearch(e.target.value); }
+                })
+              ),
+              h(
+                "div",
+                { className: "fss-actions", style: { justifyContent: "space-between" } },
+                h(
+                  "div",
+                  { className: "fss-actions", style: { gap: 4 } },
+                  h("button", { type: "button", className: "fss-btn sm" + (noiseGroupBy === "process" ? " tonal" : ""), onClick: function () { setNoiseGroupBy("process"); setNoiseSelectedGroup("__all__"); } }, "按进程"),
+                  h("button", { type: "button", className: "fss-btn sm" + (noiseGroupBy === "dir" ? " tonal" : ""), onClick: function () { setNoiseGroupBy("dir"); setNoiseSelectedGroup("__all__"); } }, "按目录")
+                ),
+                h(
+                  "select",
+                  { className: "fss-select", value: noiseFilter, onChange: function (e) { setNoiseFilter(e.target.value); setNoiseSelectedGroup("__all__"); } },
+                  h("option", { value: "all" }, "全部 (" + noiseStats.total + ")"),
+                  h("option", { value: "suggest" }, "待审批 (" + noiseStats.suggest + ")"),
+                  h("option", { value: "auto_muted" }, "已静音 (" + noiseStats.autoMuted + ")"),
+                  h("option", { value: "normal" }, "保护中 (" + noiseStats.normal + ")")
+                )
+              )
             ),
             h(
               "div",
-              {
-                className: "fss-kpi" + (noiseFilter === "suggest" ? " active" : ""),
-                onClick: function () { setNoiseFilter("suggest"); setNoiseSelectedGroup("__all__"); }
-              },
-              h("div", null, h("div", { className: "fss-kpi-lbl" }, "待审批建议"), h("div", { className: "fss-kpi-val", style: { color: "var(--md-amber)" } }, String(noiseStats.suggest))),
-              h("span", { className: "fss-badge warn" }, "需处理")
-            ),
-            h(
-              "div",
-              {
-                className: "fss-kpi" + (noiseFilter === "auto_muted" ? " active" : ""),
-                onClick: function () { setNoiseFilter("auto_muted"); setNoiseSelectedGroup("__all__"); }
-              },
-              h("div", null, h("div", { className: "fss-kpi-lbl" }, "已自动静音"), h("div", { className: "fss-kpi-val", style: { color: "var(--md-primary)" } }, String(noiseStats.autoMuted))),
-              h("span", { className: "fss-badge" }, "自动")
-            ),
-            h(
-              "div",
-              {
-                className: "fss-kpi" + (noiseFilter === "normal" ? " active" : ""),
-                onClick: function () { setNoiseFilter("normal"); setNoiseSelectedGroup("__all__"); }
-              },
-              h("div", null, h("div", { className: "fss-kpi-lbl" }, "受保护 / 涉及进程"), h("div", { className: "fss-kpi-val", style: { color: "var(--md-green)" } }, noiseStats.normal + " / " + noiseStats.processCount)),
-              h("span", { className: "fss-badge live" }, "红线保护")
+              { className: "fss-rail-scroll" },
+              h(
+                "div",
+                { className: "fss-row" + (noiseSelectedGroup === "__all__" ? " active" : ""), onClick: function () { setNoiseSelectedGroup("__all__"); } },
+                h("span", { className: "fss-row-title" }, "全部分组"),
+                h("span", { className: "fss-row-meta" }, String(noiseFiltered.length))
+              ),
+              noiseGroups.map(function (g) {
+                return h(
+                  "div",
+                  { key: g.key, className: "fss-row" + (noiseSelectedGroup === g.key ? " active" : ""), title: g.key, onClick: function () { setNoiseSelectedGroup(g.key); } },
+                  h("span", { className: "fss-row-title" }, g.key),
+                  h("span", { className: "fss-row-meta" }, String(g.items.length))
+                );
+              })
             )
           ),
           h(
             "div",
-            { className: "fss-split" },
-            // 左栏：按进程 / 按目录分组导航
-            h(
-              "div",
-              { className: "fss-pane" },
-              h(
+            { className: "fss-stage" },
+            (function () {
+              var pendingInView = visibleNoiseItems.filter(function (c) { return !c.auto_muted; });
+              return h(
                 "div",
-                { className: "fss-pane-head" },
+                { className: "fss-file-bar" },
                 h(
                   "div",
-                  { className: "fss-pane-head-row" },
-                  h("span", { className: "fss-pane-title" }, "分组维度"),
-                  h(
-                    "div",
-                    { className: "fss-seg sm" },
-                    h(
-                      "button",
-                      {
-                        type: "button",
-                        className: "fss-seg-btn" + (noiseGroupBy === "process" ? " active" : ""),
-                        onClick: function () { setNoiseGroupBy("process"); setNoiseSelectedGroup("__all__"); }
-                      },
-                      "按进程"
-                    ),
-                    h(
-                      "button",
-                      {
-                        type: "button",
-                        className: "fss-seg-btn" + (noiseGroupBy === "dir" ? " active" : ""),
-                        onClick: function () { setNoiseGroupBy("dir"); setNoiseSelectedGroup("__all__"); }
-                      },
-                      "按目录"
-                    )
-                  )
+                  { style: { fontSize: 13, fontWeight: 500 } },
+                  (noiseSelectedGroup === "__all__" ? "全部噪声规则" : noiseSelectedGroup) + " · " + visibleNoiseItems.length + " 条"
                 ),
-                h(
-                  "div",
-                  { className: "fss-search-wrap" },
-                  h("span", { className: "fss-search-ico" }, IconSearch()),
-                  h("input", {
-                    type: "search",
-                    className: "fss-search",
-                    placeholder: "搜索规则、路径或进程…",
-                    value: noiseSearch,
-                    onChange: function (e) { setNoiseSearch(e.target.value); }
-                  })
-                )
-              ),
-              h(
-                "div",
-                { className: "fss-scroll" },
-                h(
-                  "div",
-                  {
-                    className: "fss-item" + (noiseSelectedGroup === "__all__" ? " active" : ""),
-                    onClick: function () { setNoiseSelectedGroup("__all__"); }
-                  },
-                  h(
-                    "div",
-                    { className: "fss-item-top" },
-                    h("span", { className: "fss-item-title" }, "全部分组"),
-                    h("span", { className: "fss-badge" }, String(noiseStatusFiltered.length))
-                  )
-                ),
-                noiseGroups.map(function (g) {
-                  return h(
-                    "div",
-                    {
-                      key: g.key,
-                      className: "fss-item" + (noiseSelectedGroup === g.key ? " active" : ""),
-                      title: g.key,
-                      onClick: function () { setNoiseSelectedGroup(g.key); }
-                    },
-                    h(
+                pendingInView.length > 0
+                  ? h(
                       "div",
-                      { className: "fss-item-top" },
-                      h("span", { className: "fss-item-title" }, g.key),
+                      { className: "fss-actions" },
                       h(
-                        "span",
-                        { style: { display: "inline-flex", gap: 4, flexShrink: 0 } },
-                        g.suggestCount > 0 ? h("span", { className: "fss-badge warn" }, g.suggestCount + " 待审") : null,
-                        h("span", { className: "fss-badge" }, String(g.items.length))
+                        "button",
+                        {
+                          type: "button",
+                          className: "fss-btn sm tonal",
+                          onClick: function () {
+                            setPendingConfirm({
+                              message: "批量采纳当前视图中全部 " + pendingInView.length + " 条待审噪声规则（加入黑名单并清理对应噪声快照）？",
+                              onConfirm: function () {
+                                Promise.all(
+                                  pendingInView.map(function (item) {
+                                    return apiPost("/api/noise/accept", { id: item.id, purge_snapshots: true }).catch(function () {});
+                                  })
+                                ).then(function () {
+                                  flash("已批量采纳 " + pendingInView.length + " 条噪声规则", "ok");
+                                  loadNoise();
+                                  loadFiles();
+                                });
+                              }
+                            });
+                          }
+                        },
+                        "全部采纳并清理 (" + pendingInView.length + ")"
+                      ),
+                      h(
+                        "button",
+                        {
+                          type: "button",
+                          className: "fss-btn sm",
+                          onClick: function () {
+                            setPendingConfirm({
+                              message: "批量放行当前视图中全部 " + pendingInView.length + " 条候选规则？",
+                              onConfirm: function () {
+                                Promise.all(
+                                  pendingInView.map(function (item) {
+                                    return apiPost("/api/noise/dismiss", { id: item.id }).catch(function () {});
+                                  })
+                                ).then(function () {
+                                  flash("已批量放行 " + pendingInView.length + " 条规则", "ok");
+                                  loadNoise();
+                                });
+                              }
+                            });
+                          }
+                        },
+                        "全部放行"
                       )
-                    ),
-                    h("div", { className: "fss-item-sub" }, "最高分 " + g.maxScore)
-                  );
-                })
-              )
-            ),
-            // 右栏：当前分组下的结构化规则列表
+                    )
+                  : null
+              );
+            })(),
             h(
               "div",
-              { className: "fss-pane" },
-              h(
-                "div",
-                { className: "fss-viewer-bar" },
-                h(
-                  "strong",
-                  { style: { fontSize: 13 } },
-                  noiseSelectedGroup === "__all__" ? "全部噪声规则" : noiseSelectedGroup
-                ),
-                h("span", { className: "fss-badge" }, visibleNoiseItems.length + " 条"),
-                h("span", { style: { color: "var(--md-on-surface-variant)", fontSize: 12, marginLeft: "auto" } }, "五维自动打分 · 存量用户文件受硬性红线保护")
-              ),
-              h(
-                "div",
-                { className: "fss-scroll", style: { padding: "12px 14px" } },
-                visibleNoiseItems.length === 0
-                  ? h("div", { className: "fss-empty" }, "当前分组下暂无噪声记录")
-                  : visibleNoiseItems.map(function (c) {
-                      var scoreCls = Number(c.score || 0) >= 90 ? "crit" : Number(c.score || 0) >= 60 ? "high" : "";
-                      var decText = c.decision === "auto_muted" ? "已静音" : c.decision === "suggest" ? "待审批" : "保护中";
-                      return h(
+              { className: "fss-tbl-head fss-noise-cols" },
+              h("span", null, "得分"),
+              h("span", null, "状态"),
+              h("span", null, "规则路径（点击行查看五维评分明细）"),
+              h("span", { style: { textAlign: "right" } }, "操作")
+            ),
+            h(
+              "div",
+              { style: { flex: 1, minHeight: 0, overflowY: "auto" } },
+              visibleNoiseItems.length === 0
+                ? h("div", { className: "fss-empty" }, "暂无噪声规则记录")
+                : visibleNoiseItems.map(function (c) {
+                    var isOpen = expandedNoiseId === c.id;
+                    var decText = c.decision === "auto_muted" ? "已静音" : c.decision === "suggest" ? "待审批" : "保护中";
+                    var decColor = c.decision === "suggest" ? "var(--md-amber)" : c.decision === "auto_muted" ? "var(--md-on-surface-variant)" : "var(--md-green)";
+                    return h(
+                      "div",
+                      { key: c.id },
+                      h(
                         "div",
-                        { key: c.id, className: "fss-rule-row" },
+                        {
+                          className: "fss-tbl-row fss-noise-cols",
+                          style: { cursor: "pointer" },
+                          onClick: function () { setExpandedNoiseId(isOpen ? "" : c.id); }
+                        },
+                        h("span", { className: "fss-mono", style: { fontWeight: 600, color: Number(c.score || 0) >= 75 ? "var(--md-amber)" : "var(--md-on-surface)" } }, String(c.score)),
+                        h("span", { style: { fontSize: 12, fontWeight: 500, color: decColor } }, decText),
                         h(
-                          "div",
-                          { className: "fss-item-top", style: { flexWrap: "wrap", gap: 10 } },
-                          h(
-                            "div",
-                            { style: { display: "flex", alignItems: "center", gap: 8, minWidth: 0, flex: 1 } },
-                            h("span", { className: "fss-score-pill " + scoreCls, title: "五维综合得分" }, String(c.score) + "分"),
-                            h(
-                              "span",
-                              { className: "fss-badge " + (c.decision === "auto_muted" ? "" : c.decision === "suggest" ? "warn" : "live") },
-                              decText
-                            ),
-                            h(
-                              "code",
-                              {
-                                style: { fontWeight: 600, fontSize: 12.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-                                title: c.pattern || c.sample_path
-                              },
-                              c.pattern || c.sample_path
-                            )
-                          ),
-                          h(
-                            "div",
-                            { className: "fss-actions", style: { flexShrink: 0 } },
-                            c.auto_muted
-                              ? h(
-                                  "button",
-                                  {
-                                    type: "button",
-                                    className: "fss-btn sm warn",
-                                    onClick: function () {
-                                      apiPost("/api/noise/revert", { pattern: c.pattern })
-                                        .then(function () { flash("已撤销规则 " + c.pattern, "ok"); loadNoise(); })
-                                        .catch(function (e) { flash(e.message, "err"); });
-                                    }
-                                  },
-                                  "撤销静音"
-                                )
-                              : [
-                                  h(
-                                    "button",
-                                    {
-                                      key: "acc",
-                                      type: "button",
-                                      className: "fss-btn sm ok",
-                                      onClick: function () {
-                                        apiPost("/api/noise/accept", { id: c.id, purge_snapshots: false })
-                                          .then(function () { flash("已加入 [auto_blacklist]", "ok"); loadNoise(); })
-                                          .catch(function (e) { flash(e.message, "err"); });
-                                      }
-                                    },
-                                    "采纳"
-                                  ),
-                                  h(
-                                    "button",
-                                    {
-                                      key: "purge",
-                                      type: "button",
-                                      className: "fss-btn sm warn",
-                                      onClick: function () {
-                                        apiPost("/api/noise/accept", { id: c.id, purge_snapshots: true })
-                                          .then(function () { flash("已采纳并清理历史快照", "ok"); loadNoise(); loadFiles(false); })
-                                          .catch(function (e) { flash(e.message, "err"); });
-                                      }
-                                    },
-                                    "采纳并清理"
-                                  ),
-                                  h(
-                                    "button",
-                                    {
-                                      key: "dis",
-                                      type: "button",
-                                      className: "fss-btn sm tonal",
-                                      onClick: function () {
-                                        apiPost("/api/noise/dismiss", { id: c.id })
-                                          .then(function () { flash("已加入放行名单", "ok"); loadNoise(); })
-                                          .catch(function (e) { flash(e.message, "err"); });
-                                      }
-                                    },
-                                    "放行"
-                                  )
-                                ]
-                          )
+                          "span",
+                          { className: "fss-mono", style: { fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: c.pattern || c.sample_path },
+                          c.pattern || c.sample_path
                         ),
                         h(
                           "div",
-                          { className: "fss-item-sub", style: { marginTop: 6 } },
-                          "进程: " + (c.process || "—") + " · 命中: " + c.hits + " 次 · 正维数: " + c.positive_dims
-                        ),
-                        h(
-                          "div",
-                          { className: "fss-reasons" },
-                          (c.reasons || []).map(function (r, idx) {
-                            var cls = r.delta > 0 ? "pos" : r.delta < 0 ? "neg" : "";
-                            var sign = r.delta > 0 ? "+" + r.delta : String(r.delta);
-                            return h("span", { key: idx, className: "fss-tag " + cls, title: r.detail }, "[" + r.dimension + "] " + r.rule + " (" + sign + ")");
-                          })
+                          { className: "fss-actions", style: { justifyContent: "flex-end", gap: 2 }, onClick: function (e) { e.stopPropagation(); } },
+                          c.auto_muted
+                            ? h(
+                                "button",
+                                {
+                                  type: "button",
+                                  className: "fss-btn sm warn",
+                                  onClick: function () {
+                                    apiPost("/api/noise/revert", { pattern: c.pattern })
+                                      .then(function () { flash("已撤销静音 " + c.pattern, "ok"); loadNoise(); })
+                                      .catch(function (e) { flash(e.message, "err"); });
+                                  }
+                                },
+                                "撤销静音"
+                              )
+                            : [
+                                h("button", { key: "acc", type: "button", className: "fss-btn sm ok", onClick: function () { apiPost("/api/noise/accept", { id: c.id, purge_snapshots: false }).then(function () { flash("已加入黑名单", "ok"); loadNoise(); }).catch(function (e) { flash(e.message, "err"); }); } }, "采纳"),
+                                h("button", { key: "prg", type: "button", className: "fss-btn sm warn", onClick: function () { apiPost("/api/noise/accept", { id: c.id, purge_snapshots: true }).then(function () { flash("已采纳并清理快照", "ok"); loadNoise(); loadFiles(); }).catch(function (e) { flash(e.message, "err"); }); } }, "清理"),
+                                h("button", { key: "dis", type: "button", className: "fss-btn sm", onClick: function () { apiPost("/api/noise/dismiss", { id: c.id }).then(function () { flash("已放行", "ok"); loadNoise(); }).catch(function (e) { flash(e.message, "err"); }); } }, "放行")
+                              ]
                         )
-                      );
-                    })
-              )
+                      ),
+                      isOpen
+                        ? h(
+                            "div",
+                            { className: "fss-noise-detail" },
+                            h("div", null, "进程: " + (c.process || "—") + " · 命中: " + c.hits + " 次 · 正维数: " + c.positive_dims),
+                            h(
+                              "div",
+                              { className: "fss-mono", style: { fontSize: 11.5 } },
+                              (c.reasons || []).map(function (r) {
+                                return "[" + r.dimension + "] " + r.rule + " (" + (r.delta > 0 ? "+" + r.delta : r.delta) + ")";
+                              }).join("  ·  ")
+                            )
+                          )
+                        : null
+                    );
+                  })
             )
           )
         );
 
-        /* ── Tab 3: 结构化进程树管理 + 实时事件流表格 ───────────── */
+        /* ── Tab 3: 简洁进程树与实时事件表 ──────────────────────── */
         var evFilters = [
           { id: "all", label: "核心事件" },
           { id: "snapshot", label: "快照/分支" },
@@ -1843,69 +1613,52 @@ window.__ModuleLoader__.load({
 
         var eventsPanel = h(
           "div",
-          { className: "fss-split" },
-          // 左栏：监控进程树管理
+          { className: "fss-body" },
           h(
             "div",
-            { className: "fss-pane" },
+            { className: "fss-rail" },
             h(
               "div",
-              { className: "fss-pane-head" },
-              h(
-                "div",
-                { className: "fss-pane-head-row" },
-                h("span", { className: "fss-pane-title" }, "监控进程树"),
-                h("span", { className: "fss-badge live" }, pids.length + " PID")
-              ),
-              h("div", { style: { fontSize: 12, color: "var(--md-on-surface-variant)" } }, "ETW 实时继承所有派生子进程"),
+              { className: "fss-rail-head" },
+              h("div", { style: { fontWeight: 600, fontSize: 13 } }, "监控进程树 (" + pids.length + ")"),
+              h("div", { style: { fontSize: 12, color: "var(--md-on-surface-variant)" } }, "ETW 自动继承所有派生子进程"),
               h(
                 "div",
                 { className: "fss-actions" },
-                h("input", {
-                  type: "number",
-                  className: "fss-input",
-                  style: { flex: 1 },
-                  placeholder: "输入 PID…",
-                  value: pidInput,
-                  onChange: function (e) { setPidInput(e.target.value); }
-                }),
+                h("input", { type: "number", className: "fss-input", style: { flex: 1 }, placeholder: "输入 PID…", value: pidInput, onChange: function (e) { setPidInput(e.target.value); } }),
                 h(
                   "button",
                   {
                     type: "button",
-                    className: "fss-btn filled sm",
+                    className: "fss-btn sm filled",
                     onClick: function () {
                       var n = parseInt(pidInput, 10);
                       if (!n || n <= 0) { flash("请输入有效 PID", "err"); return; }
                       apiPost("/api/process/add", { pid: n, label: "dsh", include_children: true })
-                        .then(function () { setPidInput(""); flash("已将 PID=" + n + " 及子进程树纳入监控", "ok"); loadStatus(); })
+                        .then(function () { setPidInput(""); flash("已纳入 PID=" + n + " 进程树", "ok"); loadStatus(); })
                         .catch(function (e) { flash(e.message, "err"); });
                     }
                   },
-                  "加入监控"
+                  "添加"
                 )
               )
             ),
             h(
               "div",
-              { className: "fss-scroll" },
+              { className: "fss-rail-scroll" },
               pids.length === 0
-                ? h("div", { className: "fss-empty" }, "暂无动态注册 PID")
+                ? h("div", { className: "fss-empty", style: { padding: "24px 12px" } }, "暂无动态 PID")
                 : pids.map(function (pid) {
                     return h(
                       "div",
-                      { key: pid, className: "fss-pid-row" },
-                      h(
-                        "div",
-                        { style: { display: "flex", alignItems: "center", gap: 8 } },
-                        h("span", { className: "fss-dot", style: { color: "var(--md-green)" } }),
-                        h("code", { style: { fontWeight: 600, fontSize: 13 } }, "PID " + pid)
-                      ),
+                      { key: pid, className: "fss-row", style: { cursor: "default" } },
+                      h("span", { className: "fss-dot", style: { color: "var(--md-green)" } }),
+                      h("span", { className: "fss-row-title fss-mono" }, "PID " + pid),
                       h(
                         "button",
                         {
                           type: "button",
-                          className: "fss-btn sm text-danger",
+                          className: "fss-btn sm danger",
                           onClick: function () {
                             apiPost("/api/process/remove", { pid: pid })
                               .then(function () { flash("已移出 PID=" + pid, "ok"); loadStatus(); })
@@ -1918,45 +1671,33 @@ window.__ModuleLoader__.load({
                   })
             )
           ),
-          // 右栏：结构化实时事件表格
           h(
             "div",
-            { className: "fss-pane" },
+            { className: "fss-stage" },
             h(
               "div",
-              { className: "fss-viewer-bar" },
+              { className: "fss-file-bar" },
               h(
                 "div",
                 { className: "fss-actions" },
                 evFilters.map(function (ef) {
-                  var active = evTypeFilter === ef.id;
                   return h(
                     "button",
                     {
                       key: ef.id,
                       type: "button",
-                      className: "fss-chip filter" + (active ? " active" : ""),
+                      className: "fss-btn sm" + (evTypeFilter === ef.id ? " tonal" : ""),
                       onClick: function () { setEvTypeFilter(ef.id); }
                     },
-                    active ? IconCheck() : null,
                     ef.label
                   );
                 })
               ),
-              h(
-                "button",
-                {
-                  type: "button",
-                  className: "fss-btn sm tonal",
-                  style: { marginLeft: "auto" },
-                  onClick: function () { setEvents([]); }
-                },
-                "清空事件"
-              )
+              h("button", { type: "button", className: "fss-btn sm", onClick: function () { setEvents([]); } }, "清空")
             ),
             h(
               "div",
-              { className: "fss-ev-head" },
+              { className: "fss-tbl-head fss-ev-cols" },
               h("span", null, "时间"),
               h("span", null, "事件类型"),
               h("span", null, "目标路径 / 详情"),
@@ -1964,9 +1705,9 @@ window.__ModuleLoader__.load({
             ),
             h(
               "div",
-              { className: "fss-scroll" },
+              { style: { flex: 1, minHeight: 0, overflowY: "auto" } },
               visibleEvents.length === 0
-                ? h("div", { className: "fss-empty" }, "等待 fssentryd 实时推送事件…")
+                ? h("div", { className: "fss-empty" }, "等待实时事件推送…")
                 : visibleEvents.map(function (ev, idx) {
                     var summary = ev.path
                       ? ev.path + (ev.version !== undefined ? " (v" + ev.version + ")" : "")
@@ -1976,23 +1717,15 @@ window.__ModuleLoader__.load({
                     var canOpen = ev.type === "snapshot.created" && ev.path;
                     return h(
                       "div",
-                      { key: idx, className: "fss-ev-row" },
+                      { key: idx, className: "fss-tbl-row fss-ev-cols fss-mono", style: { fontSize: 12 } },
                       h("span", { style: { color: "var(--md-on-surface-variant)" } }, formatClock(ev.timestamp || ev._ts)),
-                      h("span", { style: { fontWeight: 600, color: "var(--md-primary)" } }, ev.type),
+                      h("span", { style: { color: "var(--md-primary)", fontWeight: 500 } }, ev.type),
                       h("span", { title: summary, style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, summary),
                       h(
                         "span",
                         { style: { textAlign: "right" } },
                         canOpen
-                          ? h(
-                              "button",
-                              {
-                                type: "button",
-                                className: "fss-btn sm tonal",
-                                onClick: function () { setTab("snapshots"); openFile(ev.path, ""); }
-                              },
-                              "查看"
-                            )
+                          ? h("button", { type: "button", className: "fss-btn sm", onClick: function () { setTab("snapshots"); openFile(ev.path, ""); } }, "查看")
                           : "—"
                       )
                     );
@@ -2007,11 +1740,7 @@ window.__ModuleLoader__.load({
           topBar,
           noticeBar,
           confirmBar,
-          h(
-            "div",
-            { className: "fss-body" },
-            tab === "snapshots" ? snapshotsPanel : tab === "noise" ? noisePanel : eventsPanel
-          )
+          tab === "snapshots" ? snapshotsPanel : tab === "noise" ? noisePanel : eventsPanel
         );
       };
     }
@@ -2025,7 +1754,6 @@ window.__ModuleLoader__.load({
         });
       }
 
-      // 1. 全宽主页面（结构化 MD3 目录树 + 分组噪声治理 + 分栏进程事件）
       ctx.slots.inject("main", function () {
         return ctx.slots.register(
           { name: "main", key: PANEL_ID },
@@ -2033,22 +1761,18 @@ window.__ModuleLoader__.load({
         );
       });
 
-      // 2. 左侧导航栏一级入口
       ctx.slots.inject("sidebar.panellist", function () {
         return ctx.slots.register(
           {
             name: "sidebar.panellist",
             id: PANEL_ID,
             order: 20,
-            label: function () {
-              return "文件快照";
-            }
+            label: function () { return "文件快照"; }
           },
           FssentrySidebarIcon
         );
       });
 
-      // 3. 插件管理 -> dsh-plugin-fssentry -> 设置：轻量 MD3 摘要卡片
       ctx.slots.inject("plugins.bundle.config", function () {
         return ctx.slots.register(
           { name: "plugins.bundle.config", key: "dsh-plugin-fssentry" },
@@ -2056,16 +1780,13 @@ window.__ModuleLoader__.load({
         );
       });
 
-      // 4. 对话视图内按需切换全宽「文件快照」
       ctx.slots.inject("conversation.view", function () {
         return ctx.slots.register(
           {
             name: "conversation.view",
             id: "fssentry-snapshots",
             order: 40,
-            label: function () {
-              return "文件快照";
-            }
+            label: function () { return "文件快照"; }
           },
           createNativeFssentryPage({ showTitle: false })
         );

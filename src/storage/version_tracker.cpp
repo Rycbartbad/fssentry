@@ -67,4 +67,10 @@ void VersionTracker::SetState(const std::wstring& path, int vc, const std::strin
     st.lastHash     = hash;
 }
 
+void VersionTracker::Clear()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    files_.clear();
+}
+
 } // namespace fssentry
