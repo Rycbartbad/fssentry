@@ -3,6 +3,13 @@
  * @description 为 DeepSeek Harness Agent 构造标准化的 fssentry 工具定义
  */
 
+const DEFAULT_JSON_OUTPUT = {
+  schema: { type: 'object', additionalProperties: true },
+  render: (_args, value) => [
+    { type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) },
+  ],
+};
+
 /**
  * 构建要注册到 DSH `ctx.tools` 的工具列表
  * @param {import('./pipe-client.js').FssentryPipeClient} client
@@ -160,5 +167,5 @@ export function createFssentryTools(client, options = {}) {
     });
   }
 
-  return tools;
+  return tools.map((t) => (t.output ? t : { ...t, output: DEFAULT_JSON_OUTPUT }));
 }

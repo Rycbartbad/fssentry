@@ -40,9 +40,9 @@ export const defaultConfig = {
   includeChildren: true,
   enableRestoreTool: false,
   enablePreCapture: true,
-  preCaptureTimeoutMs: 1500,
+  preCaptureTimeoutMs: 3000,
   preCaptureMaxFiles: 200,
-  preCaptureMaxFileBytes: 50 * 1024 * 1024,
+  preCaptureMaxFileBytes: 200 * 1024 * 1024,
   subscribeEvents: true,
   autoReconnect: true,
   reconnectDelayMs: 3000,
@@ -171,6 +171,10 @@ export function apply(ctx, rawConfig = {}) {
     name: 'fssentry_ui_info',
     description: 'Return the local Web UI dashboard URL for browsing fssentry snapshots, visual diffs, branches, and noise rules.',
     parameters: { type: 'object', properties: {} },
+    output: {
+      schema: { type: 'object', additionalProperties: true },
+      render: (_args, value) => [{ type: 'text', text: JSON.stringify(value, null, 2) }],
+    },
     async execute() {
       return {
         ui_url: activeUiUrl || null,
@@ -182,29 +186,39 @@ export function apply(ctx, rawConfig = {}) {
   let toolsRegistered = false;
   withOptionalServices(ctx, ['tools'], (toolsCtx) => {
     if (toolsRegistered) return;
-    const toolsSvc = safeGetService(toolsCtx, 'tools');
-    if (!toolsSvc?.register) return;
     toolsRegistered = true;
-    for (const tool of tools) {
-      const maybeDispose = toolsSvc.register(tool);
-      if (typeof maybeDispose === 'function') {
-        disposers.push(maybeDispose);
+
+    // 1) 优先挂载 DeepSeek Harness `tools/execute` 同步预拍中间件：绝不因工具注册异常而被阻断
+    if (config.enablePreCapture && typeof toolsCtx?.on === 'function') {
+      try {
+        const preCaptureMw = createPreCaptureMiddleware(client, {
+          timeoutMs: config.preCaptureTimeoutMs,
+          maxFiles: config.preCaptureMaxFiles,
+          maxFileBytes: config.preCaptureMaxFileBytes,
+          logger,
+        });
+        const offPreCapture = toolsCtx.on('tools/execute', preCaptureMw);
+        if (typeof offPreCapture === 'function') {
+          disposers.push(offPreCapture);
+        }
+        logger.info('已启用 tools/execute 同步预拍中间件（删/改前自动备份存量文件）');
+      } catch (err) {
+        logger.warn(`挂载 tools/execute 同步预拍中间件失败: ${err.message}`);
       }
     }
 
-    // 挂载 DeepSeek Harness `tools/execute` 同步预拍中间件：在删除/覆写执行前抢先落盘 v0 快照
-    if (config.enablePreCapture && typeof toolsCtx?.on === 'function') {
-      const preCaptureMw = createPreCaptureMiddleware(client, {
-        timeoutMs: config.preCaptureTimeoutMs,
-        maxFiles: config.preCaptureMaxFiles,
-        maxFileBytes: config.preCaptureMaxFileBytes,
-        logger,
-      });
-      const offPreCapture = toolsCtx.on('tools/execute', preCaptureMw);
-      if (typeof offPreCapture === 'function') {
-        disposers.push(offPreCapture);
+    // 2) 逐个安全注册 LLM 工具（含 DSH 要求的 output { schema, render } 声明）
+    const toolsSvc = safeGetService(toolsCtx, 'tools');
+    if (!toolsSvc?.register) return;
+    for (const tool of tools) {
+      try {
+        const maybeDispose = toolsSvc.register(tool);
+        if (typeof maybeDispose === 'function') {
+          disposers.push(maybeDispose);
+        }
+      } catch (err) {
+        logger.warn(`注册工具 ${tool.name} 失败（已跳过）: ${err.message}`);
       }
-      logger.info('已启用 tools/execute 同步预拍中间件（删/改前自动备份存量文件）');
     }
   });
 
