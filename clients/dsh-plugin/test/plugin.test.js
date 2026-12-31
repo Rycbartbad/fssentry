@@ -516,8 +516,8 @@ test('DSH browser client bundle (./client) registers left sidebar.panellist + fu
     assert.ok(strings.includes('快照'));
     assert.ok(strings.includes('噪声治理'));
     assert.ok(strings.includes('进程与事件'));
-    assert.ok(strings.includes('工作区快照概览'));
-    assert.ok(strings.includes('修改路径'));
+    assert.ok(strings.includes('工作区概览'));
+    assert.ok(strings.includes('修改'));
   }
 
   // 验证插件配置页为轻量摘要卡片，且点击「打开全屏快照控制台 →」能调用 layout.selectPanel('fssentry')

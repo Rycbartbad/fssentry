@@ -428,7 +428,7 @@ window.__ModuleLoader__.load({
                     className: "fss-btn outlined",
                     onClick: function () {
                       apiPost("/api/config/reload", {})
-                        .then(function (r) { setMsg({ kind: "ok", text: "配置已热重载（白名单 " + r.process_count + " 项）" }); refresh(); })
+                        .then(function (r) { setMsg({ kind: "ok", text: "配置已重载" }); refresh(); })
                         .catch(function (e) { setMsg({ kind: "err", text: "重载失败: " + e.message }); });
                     }
                   },
@@ -448,13 +448,13 @@ window.__ModuleLoader__.load({
               "div",
               { style: { display: "flex", gap: 28, fontSize: 12.5, color: "var(--md-on-surface-variant)", flexWrap: "wrap" } },
               h("span", null, "已追踪文件 ", h("strong", { style: { color: "var(--md-on-surface)" } }, String(state.files))),
-              h("span", null, "监控进程 ", h("strong", { style: { color: "var(--md-on-surface)" } }, String(pids.length) + " PID")),
+              h("span", null, "监控进程 ", h("strong", { style: { color: "var(--md-on-surface)" } }, String(pids.length))),
               h("span", null, "待审批噪声 ", h("strong", { style: { color: "var(--md-on-surface)" } }, String(state.noise)))
             ),
             h(
               "div",
               { style: { display: "flex", flexDirection: "column", gap: 6, paddingTop: 10, borderTop: "1px solid var(--md-hairline)" } },
-              h("label", { style: { fontSize: 12, color: "var(--md-on-surface-variant)", fontWeight: 500 } }, "快照仓库目录（支持环境变量如 %ProgramData%\\fssentry\\repo 或任意盘符路径）"),
+              h("label", { style: { fontSize: 12, color: "var(--md-on-surface-variant)", fontWeight: 500 } }, "快照仓库"),
               h(
                 "div",
                 { className: "fss-actions" },
@@ -462,7 +462,7 @@ window.__ModuleLoader__.load({
                   type: "text",
                   className: "fss-input fss-mono",
                   style: { flex: 1, minWidth: 220 },
-                  placeholder: "例如 D:\\fssentry-repo",
+                  placeholder: "D:\\fssentry\\repo",
                   value: repoInput,
                   onChange: function (e) { setRepoInput(e.target.value); }
                 }),
@@ -475,16 +475,13 @@ window.__ModuleLoader__.load({
                     onClick: function () {
                       apiPost("/api/config/repo", { repo_path: repoInput.trim(), migrate: true, delete_old: true })
                         .then(function (r) {
-                          var detail = r.migrated
-                            ? (r.deleted_old ? "（已迁移快照并清理旧目录）" : "（已迁移快照）")
-                            : "";
-                          setMsg({ kind: "ok", text: "快照仓库已切换至 " + r.repo_path + " · " + r.tracked_files + " 个文件 " + detail });
+                          setMsg({ kind: "ok", text: "已切换至 " + r.repo_path });
                           refresh();
                         })
                         .catch(function (e) { setMsg({ kind: "err", text: "修改失败: " + e.message }); });
                     }
                   },
-                  "迁移并切换"
+                  "切换"
                 )
               )
             )
@@ -986,7 +983,7 @@ window.__ModuleLoader__.load({
                 className: "fss-btn",
                 onClick: function () {
                   apiPost("/api/config/reload", {})
-                    .then(function (r) { flash("配置已热重载（白名单 " + r.process_count + " 项）", "ok"); loadStatus(); })
+                    .then(function () { flash("配置已重载", "ok"); loadStatus(); })
                     .catch(function (e) { flash("重载失败: " + e.message, "err"); });
                 }
               },
@@ -1050,24 +1047,14 @@ window.__ModuleLoader__.load({
               ? h(
                   "div",
                   { className: "fss-strip warn", style: { borderRadius: 6, marginBottom: 12, border: "1px solid rgba(180,83,9,0.2)" } },
-                  h("span", null, "磁盘上的原文件已被删除 — 下方为快照 v" + (diffFrom !== null ? diffFrom : selectedVersion) + " 的被删内容，点击右上角「恢复到 v" + selectedVersion + "」即可一键还原。")
+                  h("span", null, "原文件已从磁盘删除")
                 )
               : null;
             if (viewer.diff.is_binary) {
-              return h(
-                "div",
-                null,
-                deletedBanner,
-                h("div", { className: "fss-empty" }, viewer.diff.working_deleted ? "二进制原文件已从磁盘删除，点击右上角「恢复到 v" + selectedVersion + "」即可还原" : "二进制文件，不支持文本行级对比")
-              );
+              return h("div", null, deletedBanner, h("div", { className: "fss-empty" }, "二进制文件"));
             }
             if (!viewer.diff.hunks || viewer.diff.hunks.length === 0) {
-              return h(
-                "div",
-                null,
-                deletedBanner,
-                h("div", { className: "fss-empty" }, viewer.diff.working_deleted ? "原文件已从磁盘删除，且快照内容为空（0 字节）" : "所选两个版本内容一致，无差异")
-              );
+              return h("div", null, deletedBanner, h("div", { className: "fss-empty" }, viewer.diff.working_deleted ? "空文件" : "无差异"));
             }
             return h(
               "div",
@@ -1112,11 +1099,11 @@ window.__ModuleLoader__.load({
               ? h(
                   "div",
                   { className: "fss-strip warn", style: { borderRadius: 6, marginBottom: 12, border: "1px solid rgba(180,83,9,0.2)" } },
-                  h("span", null, "磁盘上的原文件已被删除 — 以下展示快照内容，点击右上角「恢复到 v" + selectedVersion + "」即可还原。")
+                  h("span", null, "原文件已从磁盘删除")
                 )
               : null;
             if (viewer.show.is_binary) {
-              return h("div", null, showDeletedBanner, h("div", { className: "fss-empty" }, "二进制文件（" + formatBytes(viewer.show.size) + "）"));
+              return h("div", null, showDeletedBanner, h("div", { className: "fss-empty" }, "二进制文件 · " + formatBytes(viewer.show.size)));
             }
             return h("div", null, showDeletedBanner, h("pre", { className: "fss-pre" }, viewer.show.content || ""));
           }
@@ -1130,17 +1117,16 @@ window.__ModuleLoader__.load({
           h(
             "div",
             { className: "fss-ov-head" },
-            h("h2", { className: "fss-ov-title" }, "工作区快照概览"),
-            h("div", { className: "fss-ov-sub" }, "从左侧展开工作目录，或点击下方文件进入对比与版本回滚。")
+            h("h2", { className: "fss-ov-title" }, "工作区概览")
           ),
           h(
             "div",
             { className: "fss-ov-metrics" },
-            h("div", null, h("div", { className: "fss-ov-mval" }, String(userGroups.length)), h("div", { className: "fss-ov-mlbl" }, "工作目录")),
-            h("div", null, h("div", { className: "fss-ov-mval" }, String(userFileCount)), h("div", { className: "fss-ov-mlbl" }, "工作区文件")),
-            h("div", null, h("div", { className: "fss-ov-mval" }, String(pids.length)), h("div", { className: "fss-ov-mlbl" }, "监控中进程")),
+            h("div", null, h("div", { className: "fss-ov-mval" }, String(userGroups.length)), h("div", { className: "fss-ov-mlbl" }, "目录")),
+            h("div", null, h("div", { className: "fss-ov-mval" }, String(userFileCount)), h("div", { className: "fss-ov-mlbl" }, "文件")),
+            h("div", null, h("div", { className: "fss-ov-mval" }, String(pids.length)), h("div", { className: "fss-ov-mlbl" }, "进程")),
             hiddenSystemFileCount > 0
-              ? h("div", null, h("div", { className: "fss-ov-mval", style: { color: "var(--md-on-surface-variant)" } }, String(hiddenSystemFileCount)), h("div", { className: "fss-ov-mlbl" }, "已折叠系统/缓存文件"))
+              ? h("div", null, h("div", { className: "fss-ov-mval", style: { color: "var(--md-on-surface-variant)" } }, String(hiddenSystemFileCount)), h("div", { className: "fss-ov-mlbl" }, "已隐藏缓存"))
               : null
           ),
           h(
@@ -1150,12 +1136,12 @@ window.__ModuleLoader__.load({
               ? h(
                   "div",
                   { className: "fss-actions", style: { flex: 1, minWidth: 280 } },
-                  h("span", { style: { fontSize: 12.5, color: "var(--md-on-surface-variant)" } }, "快照仓库:"),
+                  h("span", { style: { fontSize: 12.5, color: "var(--md-on-surface-variant)" } }, "快照仓库"),
                   h("input", {
                     type: "text",
                     className: "fss-input fss-mono",
                     style: { flex: 1, minWidth: 240 },
-                    placeholder: "例如 D:\\fssentry-repo",
+                    placeholder: "D:\\fssentry\\repo",
                     value: repoEdit.value,
                     onChange: function (e) { setRepoEdit({ editing: true, value: e.target.value }); }
                   }),
@@ -1169,10 +1155,7 @@ window.__ModuleLoader__.load({
                         apiPost("/api/config/repo", { repo_path: repoEdit.value.trim(), migrate: true, delete_old: true })
                           .then(function (r) {
                             setRepoEdit({ editing: false, value: r.repo_path });
-                            var detail = r.migrated
-                              ? (r.deleted_old ? "（已自动迁移快照并删除旧目录）" : "（已自动迁移快照）")
-                              : "";
-                            flash("快照仓库已切换至 " + r.repo_path + " " + detail, "ok");
+                            flash("已切换至 " + r.repo_path, "ok");
                             setSelectedFile("");
                             loadStatus();
                             loadFiles();
@@ -1180,7 +1163,7 @@ window.__ModuleLoader__.load({
                           .catch(function (e) { flash("修改仓库路径失败: " + e.message, "err"); });
                       }
                     },
-                    "迁移并切换"
+                    "切换"
                   ),
                   h("button", { type: "button", className: "fss-btn sm", onClick: function () { setRepoEdit({ editing: false, value: "" }); } }, "取消")
                 )
@@ -1188,7 +1171,7 @@ window.__ModuleLoader__.load({
                   h(
                     "div",
                     { key: "path", style: { fontSize: 12.5, color: "var(--md-on-surface-variant)", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } },
-                    "快照仓库位置: ",
+                    "快照仓库 ",
                     h("span", { className: "fss-mono", style: { color: "var(--md-on-surface)" } }, (status.data && status.data.repo_path) || "—")
                   ),
                   h(
@@ -1199,13 +1182,13 @@ window.__ModuleLoader__.load({
                       className: "fss-btn sm outlined",
                       onClick: function () { setRepoEdit({ editing: true, value: (status.data && status.data.repo_path) || "" }); }
                     },
-                    "修改路径"
+                    "修改"
                   )
                 ]
           ),
-          h("div", { className: "fss-section-lbl", style: { paddingLeft: 0, marginBottom: 6 } }, "最近活跃的工作区文件"),
+          h("div", { className: "fss-section-lbl", style: { paddingLeft: 0, marginBottom: 6 } }, "最近文件"),
           recentUserFiles.length === 0
-            ? h("div", { className: "fss-empty", style: { textAlign: "left", padding: "16px 0" } }, status.online === false ? "请先启动 fssentryd 守护进程" : "暂无工作区文件记录，编辑代码后将自动捕获快照。")
+            ? h("div", { className: "fss-empty", style: { textAlign: "left", padding: "16px 0" } }, status.online === false ? "服务未运行" : "暂无文件")
             : recentUserFiles.map(function (f) {
                 return h(
                   "div",
@@ -1258,7 +1241,7 @@ window.__ModuleLoader__.load({
                   className: "fss-btn sm" + (showVerDrawer ? " tonal" : ""),
                   onClick: function () { setShowVerDrawer(!showVerDrawer); }
                 },
-                "版本历史 (" + versions.length + ")"
+                "版本历史 " + versions.length
               ),
               h(
                 "button",
@@ -1320,7 +1303,7 @@ window.__ModuleLoader__.load({
                         value: String(diffTo),
                         onChange: function (e) { setDiffTo(e.target.value === "working" ? "working" : Number(e.target.value)); }
                       },
-                      [h("option", { key: "working", value: "working" }, "working (磁盘当前)")].concat(
+                      [h("option", { key: "working", value: "working" }, "当前磁盘")].concat(
                         versions.map(function (v) { return h("option", { key: v.version, value: String(v.version) }, "v" + v.version); })
                       )
                     )
@@ -1346,7 +1329,7 @@ window.__ModuleLoader__.load({
                   disabled: selectedVersion === null || Boolean(selectedBranch),
                   onClick: function () {
                     setPendingConfirm({
-                      message: "确认将 \"" + splitPath(selectedFile).name + "\" 恢复到 v" + selectedVersion + "？（后续版本自动备份到分支）",
+                      message: "确认恢复到 v" + selectedVersion + "？",
                       onConfirm: function () {
                         apiPost("/api/restore", { path: selectedFile, version: selectedVersion })
                           .then(function (r) {
@@ -1368,7 +1351,7 @@ window.__ModuleLoader__.load({
                   className: "fss-btn sm danger",
                   onClick: function () {
                     setPendingConfirm({
-                      message: "确认删除 \"" + splitPath(selectedFile).name + "\" 的全部历史快照？（不影响磁盘文件）",
+                      message: "确认删除全部快照？",
                       onConfirm: function () {
                         apiPost("/api/file/delete", { path: selectedFile })
                           .then(function () {
@@ -1604,10 +1587,10 @@ window.__ModuleLoader__.load({
                 h(
                   "select",
                   { className: "fss-select", value: noiseFilter, onChange: function (e) { setNoiseFilter(e.target.value); setNoiseSelectedGroup("__all__"); } },
-                  h("option", { value: "all" }, "全部 (" + noiseStats.total + ")"),
-                  h("option", { value: "suggest" }, "待审批 (" + noiseStats.suggest + ")"),
-                  h("option", { value: "auto_muted" }, "已静音 (" + noiseStats.autoMuted + ")"),
-                  h("option", { value: "normal" }, "保护中 (" + noiseStats.normal + ")")
+                  h("option", { value: "all" }, "全部 " + noiseStats.total),
+                  h("option", { value: "suggest" }, "待审批 " + noiseStats.suggest),
+                  h("option", { value: "auto_muted" }, "已静音 " + noiseStats.autoMuted),
+                  h("option", { value: "normal" }, "保护中 " + noiseStats.normal)
                 )
               )
             ),
@@ -1654,14 +1637,14 @@ window.__ModuleLoader__.load({
                           className: "fss-btn sm tonal",
                           onClick: function () {
                             setPendingConfirm({
-                              message: "批量采纳当前视图中全部 " + pendingInView.length + " 条待审噪声规则（加入黑名单并清理对应噪声快照）？",
+                              message: "采纳并清理全部 " + pendingInView.length + " 条规则？",
                               onConfirm: function () {
                                 Promise.all(
                                   pendingInView.map(function (item) {
                                     return apiPost("/api/noise/accept", { id: item.id, purge_snapshots: true }).catch(function () {});
                                   })
                                 ).then(function () {
-                                  flash("已批量采纳 " + pendingInView.length + " 条噪声规则", "ok");
+                                  flash("已批量清理 " + pendingInView.length + " 条规则", "ok");
                                   loadNoise();
                                   loadFiles();
                                 });
@@ -1669,7 +1652,7 @@ window.__ModuleLoader__.load({
                             });
                           }
                         },
-                        "全部采纳并清理 (" + pendingInView.length + ")"
+                        "全部清理 " + pendingInView.length
                       ),
                       h(
                         "button",
@@ -1703,7 +1686,7 @@ window.__ModuleLoader__.load({
               { className: "fss-tbl-head fss-noise-cols" },
               h("span", null, "得分"),
               h("span", null, "状态"),
-              h("span", null, "规则路径（点击行查看五维评分明细）"),
+              h("span", null, "路径"),
               h("span", { style: { textAlign: "right" } }, "操作")
             ),
             h(
@@ -1768,7 +1751,7 @@ window.__ModuleLoader__.load({
                                 "div",
                                 { className: "fss-mono", style: { fontSize: 11.5 } },
                                 (c.reasons || []).map(function (r) {
-                                  return "[" + r.dimension + "] " + r.rule + " (" + (r.delta > 0 ? "+" + r.delta : r.delta) + ")";
+                                  return r.dimension + " " + r.rule + " " + (r.delta > 0 ? "+" + r.delta : r.delta);
                                 }).join("  ·  ")
                               )
                             )
@@ -1827,7 +1810,7 @@ window.__ModuleLoader__.load({
                                         .then(function () { flash("已合并采纳 " + row.items.length + " 条规则", "ok"); loadNoise(); });
                                     }
                                   },
-                                  "采纳(" + row.items.length + ")"
+                                  "采纳"
                                 ),
                                 h(
                                   "button",
@@ -1937,13 +1920,11 @@ window.__ModuleLoader__.load({
                 : h("span", { className: "fss-dot", style: { color: depth === 0 ? "var(--md-green)" : "var(--md-on-surface-variant)", marginLeft: 3, marginRight: 3 } }),
               h(
                 "div",
-                { style: { flex: 1, minWidth: 0 } },
-                h("div", { className: "fss-row-title", style: { fontWeight: depth === 0 ? 600 : 500 } }, node.name),
-                h(
-                  "div",
-                  { className: "fss-row-meta fss-mono", style: { fontSize: 11, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } },
-                  "PID " + node.pid + (node.descCount > 0 ? " · +" + node.descCount + " 子进程" : "")
-                )
+                { style: { flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 6 } },
+                h("span", { className: "fss-row-title", style: { fontWeight: depth === 0 ? 600 : 500 } }, node.name),
+                node.descCount > 0
+                  ? h("span", { className: "fss-row-meta" }, "+" + node.descCount)
+                  : null
               ),
               h(
                 "button",
@@ -1954,7 +1935,7 @@ window.__ModuleLoader__.load({
                   onClick: function (e) {
                     e.stopPropagation();
                     apiPost("/api/process/remove", { pid: node.pid })
-                      .then(function () { flash("已移出 " + node.name + " (PID " + node.pid + ")", "ok"); loadStatus(); })
+                      .then(function () { flash("已移出 " + node.name, "ok"); loadStatus(); })
                       .catch(function (err) { flash(err.message, "err"); });
                   }
                 },
@@ -1998,13 +1979,6 @@ window.__ModuleLoader__.load({
                   pickerOpen ? "完成" : "+ 添加程序"
                 )
               ),
-              h(
-                "div",
-                { style: { fontSize: 12, color: "var(--md-on-surface-variant)" } },
-                pickerOpen
-                  ? "直接点选正在运行的程序即可永久监控（无需记 PID）"
-                  : processTree.roots.length + " 个主程序 · 共 " + processTree.totalCount + " 个进程"
-              ),
               pickerOpen
                 ? h(
                     "div",
@@ -2013,7 +1987,7 @@ window.__ModuleLoader__.load({
                     h("input", {
                       type: "search",
                       className: "fss-search",
-                      placeholder: "搜索运行中程序，如 Code.exe…",
+                      placeholder: "搜索程序…",
                       value: procSearch,
                       onChange: function (e) { setProcSearch(e.target.value); }
                     })
@@ -2046,12 +2020,7 @@ window.__ModuleLoader__.load({
                         return h(
                           "div",
                           { key: rp.name + "_" + rp.pid, className: "fss-row", style: { cursor: "default" } },
-                          h(
-                            "div",
-                            { style: { flex: 1, minWidth: 0 } },
-                            h("div", { className: "fss-row-title" }, rp.name),
-                            h("div", { className: "fss-row-meta fss-mono", style: { fontSize: 11 } }, "PID " + rp.pid)
-                          ),
+                          h("span", { className: "fss-row-title", title: rp.name + " · PID " + rp.pid }, rp.name),
                           rp.monitored
                             ? h("span", { className: "fss-row-meta", style: { color: "var(--md-green)" } }, "监控中")
                             : h(
@@ -2130,12 +2099,12 @@ window.__ModuleLoader__.load({
               "div",
               { style: { flex: 1, minHeight: 0, overflowY: "auto" } },
               visibleEvents.length === 0
-                ? h("div", { className: "fss-empty" }, "等待实时 WRITE / READ / 快照事件…")
+                ? h("div", { className: "fss-empty" }, "暂无事件")
                 : visibleEvents.map(function (ev, idx) {
                     var meta = formatEventMeta(ev);
                     var procTag = ev.process ? "[" + ev.process + "] " : "";
                     var summary = ev.path
-                      ? procTag + ev.path + (ev.version !== undefined ? " (v" + ev.version + ")" : "")
+                      ? procTag + ev.path + (ev.version !== undefined ? " v" + ev.version : "")
                       : ev.pattern
                         ? ev.pattern + (ev.score !== undefined ? " · " + ev.score + "分" : "")
                         : ev.name
