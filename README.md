@@ -51,10 +51,10 @@ Start-Service fssentryd
 # Query via unprivileged thin CLI (standard user)
 .\build\Release\fssentry-cli.exe status
 
-# Connect DeepSeek Harness Desktop / Web plugin directly from GitHub (top-level left sidebar + full-screen native React UI)
-dsh plugin --profile desktop add "github:Rycbartbad/fssentry#v0.7.2"
-# Or for web profile:
-# dsh plugin --profile web add "github:Rycbartbad/fssentry#v0.7.2"
+# Connect DeepSeek Harness Desktop / Web plugin directly from GitHub (Material Design 3 native React UI + left sidebar entry)
+dsh plugin --profile desktop add "github:Rycbartbad/fssentry#v0.8.0"
+# Or track latest master directly (updates via `dsh plugin --profile desktop update dsh-plugin-fssentry`):
+# dsh plugin --profile desktop add "github:Rycbartbad/fssentry"
 ```
 
 ## Project Layout

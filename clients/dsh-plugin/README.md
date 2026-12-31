@@ -28,17 +28,17 @@ Start-Service fssentryd
 ### 2. 在 DeepSeek Harness 桌面端 / Web 端安装本插件
 
 ```powershell
-# DeepSeek Harness 桌面端（推荐）
-dsh plugin --profile desktop add "github:Rycbartbad/fssentry#v0.7.2"
+# DeepSeek Harness 桌面端（固定版本）
+dsh plugin --profile desktop add "github:Rycbartbad/fssentry#v0.8.0"
 
-# 或 Web 端 profile
-dsh plugin --profile web add "github:Rycbartbad/fssentry#v0.7.2"
+# 或追踪最新主干（之后可直接 dsh plugin --profile desktop update dsh-plugin-fssentry）
+dsh plugin --profile desktop add "github:Rycbartbad/fssentry"
 
 # 或本地开发直连安装
 dsh plugin --profile desktop add "link:D:\Antigravity Workspace\fssentry\clients\dsh-plugin"
 ```
 
-### 3. 在 DSH 桌面端一键进入全宽可视化界面（零 iframe、无需打开浏览器）
+### 3. 在 DSH 桌面端一键进入全宽 Material Design 3 界面（零 iframe、无需打开浏览器）
 
 安装并重启 DSH 桌面端后，`./client` 会在 DSH 桌面端左侧导航栏直接注册**一级入口**（与「插件」「自动化任务」平级）：
 1. **左侧导航栏一键进入**：直接点击左侧导航栏 **「文件快照」**（`sidebar.panellist` + `main`），展开 100% 全宽三栏控制台（文件列表 + 版本/分支时间线 + 宽屏行级 Diff / 原文预览），首次打开自动选中首个文件；
