@@ -201,7 +201,9 @@ static bool IsSafeFoldDirectory(const std::wstring& normDir,
                                 const std::wstring& procStem)
 {
     if (dirSegs.size() < 2) return false;
-    if (dirSegs.size() == 2 && dirSegs[1] != L"windows" && dirSegs[1] != L"$extend") {
+    if (dirSegs.size() == 2 &&
+        dirSegs[1] != L"windows" && dirSegs[1] != L"$extend" &&
+        dirSegs[1] != L"tmp" && dirSegs[1] != L"temp") {
         return false;
     }
     if (dirSegs.size() == 3 && dirSegs[1] == L"users") return false;
@@ -521,7 +523,6 @@ std::wstring NoiseDetector::ComputeSuggestedPatternLocked(const PathRecord& rec,
                           static_cast<int>(ds.noisyFiles.size()) >= cfg_.dirMergeThreshold &&
                           ds.normalFiles.empty() &&
                           ds.preExistingTouched == 0 &&
-                          ds.allCreatedByAgent &&
                           IsSafeFoldDirectory(parentNorm, dirSegs, procStem);
         if (canFoldDir) {
             chosen = parentOrig + L"\\*";

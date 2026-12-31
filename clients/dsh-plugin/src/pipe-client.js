@@ -336,11 +336,19 @@ export class FssentryPipeClient {
     });
   }
 
+  registerProcessByName(name) {
+    return this.call('process.add', { name });
+  }
+
   unregisterProcess(pid) {
     return this.call('process.remove', { pid });
   }
 
   listProcesses() {
     return this.call('process.list', {});
+  }
+
+  listRunningProcesses() {
+    return this.call('process.running', {});
   }
 }

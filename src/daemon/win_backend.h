@@ -63,9 +63,13 @@ public:
                          const std::string& label,
                          bool includeChildren,
                          size_t& outMonitoredCount) override;
+    bool RegisterProcessByName(const std::string& processName,
+                               size_t& outMonitoredCount) override;
     bool UnregisterProcess(uint32_t pid,
                            size_t& outMonitoredCount) override;
     std::vector<uint32_t> ListMonitoredPids() override;
+    std::vector<MonitoredProcessInfo> ListMonitoredProcesses() override;
+    std::vector<MonitoredProcessInfo> ListRunningProcesses() override;
 
     /// @brief 供守护进程在自动静音触发时热更新黑名单并持久化到配置
     void ApplyAutoMutedPattern(const std::wstring& pattern);

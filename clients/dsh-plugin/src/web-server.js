@@ -310,8 +310,16 @@ export function createFssentryWebHandler(client, options = {}) {
         sendJson(res, 200, await client.listProcesses());
         return;
       }
+      if (method === 'GET' && pathname === '/api/processes/running') {
+        sendJson(res, 200, await client.listRunningProcesses());
+        return;
+      }
       if (method === 'POST' && pathname === '/api/process/add') {
         const body = await readJsonBody(req);
+        if (body.name && String(body.name).trim()) {
+          sendJson(res, 200, await client.registerProcessByName(String(body.name).trim()));
+          return;
+        }
         sendJson(
           res,
           200,

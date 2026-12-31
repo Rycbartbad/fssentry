@@ -4,6 +4,7 @@
 #include "capture/process_tracker.h"
 #include "common/path_utils.h"
 
+#include <algorithm>
 #include <deque>
 #include <string>
 #include <tlhelp32.h>
@@ -134,6 +135,7 @@ std::set<DWORD> ProcessTracker::DiscoverRunningProcesses(std::set<DWORD>* outRem
         for (auto it = dynamicRoots_.begin(); it != dynamicRoots_.end(); ) {
             if (alivePids.find(it->first) == alivePids.end()) {
                 noInheritPids_.erase(it->first);
+                dynamicLabels_.erase(it->first);
                 it = dynamicRoots_.erase(it);
             } else {
                 ++it;
@@ -176,11 +178,14 @@ std::set<DWORD> ProcessTracker::DiscoverRunningProcesses(std::set<DWORD>* outRem
     return newPids;
 }
 
-bool ProcessTracker::AddProcess(DWORD pid, const std::wstring& /*imagePath*/, bool includeChildren)
+bool ProcessTracker::AddProcess(DWORD pid, const std::wstring& label, bool includeChildren)
 {
     if (pid == 0) return false;
     SrwExclusiveGuard guard(lock_);
     dynamicRoots_[pid] = includeChildren;
+    if (!label.empty()) {
+        dynamicLabels_[pid] = label;
+    }
     if (includeChildren) {
         noInheritPids_.erase(pid);
     } else {
@@ -194,6 +199,7 @@ void ProcessTracker::RemoveProcess(DWORD pid)
 {
     SrwExclusiveGuard guard(lock_);
     dynamicRoots_.erase(pid);
+    dynamicLabels_.erase(pid);
     noInheritPids_.erase(pid);
     monitoredPids_.erase(pid);
 }
@@ -212,6 +218,7 @@ void ProcessTracker::OnProcessExited(DWORD pid)
     if (pid == 0) return;
     SrwExclusiveGuard guard(lock_);
     dynamicRoots_.erase(pid);
+    dynamicLabels_.erase(pid);
     noInheritPids_.erase(pid);
     monitoredPids_.erase(pid);
 }
@@ -226,6 +233,122 @@ std::set<DWORD> ProcessTracker::GetMonitoredPids() const
 {
     SrwSharedGuard guard(lock_);
     return monitoredPids_;
+}
+
+std::vector<TrackedProcessDetail> ProcessTracker::GetMonitoredProcessDetails() const
+{
+    std::set<DWORD> pids;
+    std::unordered_map<DWORD, bool> dynRoots;
+    std::unordered_map<DWORD, std::wstring> labels;
+    {
+        SrwSharedGuard guard(lock_);
+        pids = monitoredPids_;
+        dynRoots = dynamicRoots_;
+        labels = dynamicLabels_;
+    }
+    if (pids.empty()) return {};
+
+    std::unordered_map<DWORD, std::pair<DWORD, std::wstring>> liveInfo;
+    HANDLE hSnap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (hSnap != INVALID_HANDLE_VALUE) {
+        PROCESSENTRY32W pe = { sizeof(pe) };
+        if (Process32FirstW(hSnap, &pe)) {
+            do {
+                if (pids.find(pe.th32ProcessID) != pids.end()) {
+                    liveInfo[pe.th32ProcessID] = { pe.th32ParentProcessID, pe.szExeFile };
+                }
+            } while (Process32NextW(hSnap, &pe));
+        }
+        CloseHandle(hSnap);
+    }
+
+    std::vector<TrackedProcessDetail> out;
+    out.reserve(pids.size());
+    for (DWORD pid : pids) {
+        TrackedProcessDetail d;
+        d.pid = pid;
+        auto lit = liveInfo.find(pid);
+        if (lit != liveInfo.end()) {
+            d.parentPid = lit->second.first;
+            d.name = lit->second.second;
+        }
+        auto lbit = labels.find(pid);
+        if (lbit != labels.end()) {
+            d.label = lbit->second;
+        }
+        d.isRoot = (dynRoots.find(pid) != dynRoots.end()) ||
+                   (d.parentPid == 0 || pids.find(d.parentPid) == pids.end());
+        out.push_back(std::move(d));
+    }
+    return out;
+}
+
+std::vector<TrackedProcessDetail> ProcessTracker::ListRunningUserProcesses() const
+{
+    std::set<DWORD> monitored;
+    {
+        SrwSharedGuard guard(lock_);
+        monitored = monitoredPids_;
+    }
+
+    static const std::set<std::wstring> kOsSkip = {
+        L"system", L"registry", L"memory compression", L"secure system",
+        L"smss.exe", L"csrss.exe", L"wininit.exe", L"services.exe", L"lsass.exe",
+        L"lsaIso.exe", L"svchost.exe", L"fontdrvhost.exe", L"dwm.exe",
+        L"winlogon.exe", L"sihost.exe", L"taskhostw.exe", L"ctfmon.exe",
+        L"runtimebroker.exe", L"searchindexer.exe", L"searchhost.exe",
+        L"startmenuexperiencehost.exe", L"shellexperiencehost.exe",
+        L"textinputhost.exe", L"applicationframehost.exe", L"dllhost.exe",
+        L"conhost.exe", L"spoolsv.exe", L"audiodg.exe", L"wmiprvse.exe",
+        L"msmpeng.exe", L"nissrv.exe", L"securityhealthservice.exe",
+        L"aggregatorhost.exe", L"dashost.exe", L"smartscreen.exe",
+        L"systemsettings.exe", L"lockapp.exe", L"backgroundtaskhost.exe",
+        L"fssentryd.exe", L"fssentry-cli.exe"
+    };
+
+    HANDLE hSnap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (hSnap == INVALID_HANDLE_VALUE) return {};
+
+    // 按程序名去重聚合（小写键），保留代表 PID 及是否已受监控
+    std::unordered_map<std::wstring, TrackedProcessDetail> byName;
+    PROCESSENTRY32W pe = { sizeof(pe) };
+    if (Process32FirstW(hSnap, &pe)) {
+        do {
+            if (pe.th32ProcessID <= 4) continue;
+            std::wstring exe = pe.szExeFile;
+            if (exe.empty()) continue;
+            std::wstring low = exe;
+            for (auto& ch : low) {
+                if (ch >= L'A' && ch <= L'Z') ch = static_cast<wchar_t>(ch - L'A' + L'a');
+            }
+            if (kOsSkip.find(low) != kOsSkip.end()) continue;
+
+            bool isMon = (monitored.find(pe.th32ProcessID) != monitored.end());
+            auto it = byName.find(low);
+            if (it == byName.end()) {
+                TrackedProcessDetail d;
+                d.pid = pe.th32ProcessID;
+                d.parentPid = pe.th32ParentProcessID;
+                d.name = exe;
+                d.isRoot = isMon; // 复用 isRoot 表示“当前是否已在监控中”
+                byName.emplace(low, std::move(d));
+            } else if (isMon) {
+                it->second.isRoot = true;
+            }
+        } while (Process32NextW(hSnap, &pe));
+    }
+    CloseHandle(hSnap);
+
+    std::vector<TrackedProcessDetail> out;
+    out.reserve(byName.size());
+    for (auto& kv : byName) {
+        out.push_back(std::move(kv.second));
+    }
+    std::sort(out.begin(), out.end(), [](const TrackedProcessDetail& a, const TrackedProcessDetail& b) {
+        if (a.isRoot != b.isRoot) return a.isRoot > b.isRoot;
+        return _wcsicmp(a.name.c_str(), b.name.c_str()) < 0;
+    });
+    return out;
 }
 
 } // namespace fssentry

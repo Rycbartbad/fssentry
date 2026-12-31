@@ -57,6 +57,7 @@ void SentryService::RegisterHandlers(RpcDispatcher& dispatcher)
     dispatcher.Register("process.add",     [this](const RpcRequest& r) { return HandleProcessAdd(r); });
     dispatcher.Register("process.remove",  [this](const RpcRequest& r) { return HandleProcessRemove(r); });
     dispatcher.Register("process.list",    [this](const RpcRequest& r) { return HandleProcessList(r); });
+    dispatcher.Register("process.running", [this](const RpcRequest& r) { return HandleProcessRunning(r); });
 }
 
 RpcResponse SentryService::HandleStatusGet(const RpcRequest& req)
@@ -71,6 +72,16 @@ RpcResponse SentryService::HandleStatusGet(const RpcRequest& req)
     for (size_t i = 0; i < st.monitoredPids.size(); ++i) {
         if (i > 0) oss << ",";
         oss << st.monitoredPids[i];
+    }
+    oss << "],\"monitored_processes\":[";
+    for (size_t i = 0; i < st.monitoredProcesses.size(); ++i) {
+        if (i > 0) oss << ",";
+        const auto& p = st.monitoredProcesses[i];
+        oss << "{\"pid\":" << p.pid
+            << ",\"parent_pid\":" << p.parentPid
+            << ",\"name\":" << JsonQuote(p.name)
+            << ",\"label\":" << JsonQuote(p.label)
+            << ",\"is_root\":" << (p.isRoot ? "true" : "false") << "}";
     }
     oss << "]}";
     return RpcResponse::Success(req.id, oss.str());
@@ -425,10 +436,28 @@ RpcResponse SentryService::HandleNoiseRevert(const RpcRequest& req)
 
 RpcResponse SentryService::HandleProcessAdd(const RpcRequest& req)
 {
+    std::string procName = req.GetString("name");
+    if (!procName.empty()) {
+        size_t monitoredCount = 0;
+        if (!backend_.RegisterProcessByName(procName, monitoredCount)) {
+            return RpcResponse::Error(req.id, -32005, "Failed to register process by name");
+        }
+        std::ostringstream ev;
+        ev << "\"action\":\"add\""
+           << ",\"name\":" << JsonQuote(procName)
+           << ",\"monitored_count\":" << monitoredCount;
+        eventBus_.Publish("process.changed", ev.str());
+
+        std::ostringstream oss;
+        oss << "{\"registered\":true,\"name\":" << JsonQuote(procName)
+            << ",\"monitored_count\":" << monitoredCount << "}";
+        return RpcResponse::Success(req.id, oss.str());
+    }
+
     bool pidOk = false;
     int pidVal = req.GetInt("pid", -1, &pidOk);
     if (!pidOk || pidVal <= 0) {
-        return RpcResponse::Error(req.id, -32602, "Invalid or missing required param: pid");
+        return RpcResponse::Error(req.id, -32602, "Invalid or missing required param: pid or name");
     }
     std::string label = req.GetString("label");
     bool includeChildren = (req.GetString("include_children", "true") != "false");
@@ -481,11 +510,38 @@ RpcResponse SentryService::HandleProcessRemove(const RpcRequest& req)
 RpcResponse SentryService::HandleProcessList(const RpcRequest& req)
 {
     auto pids = backend_.ListMonitoredPids();
+    auto procs = backend_.ListMonitoredProcesses();
     std::ostringstream oss;
     oss << "{\"monitored_pids\":[";
     for (size_t i = 0; i < pids.size(); ++i) {
         if (i > 0) oss << ",";
         oss << pids[i];
+    }
+    oss << "],\"monitored_processes\":[";
+    for (size_t i = 0; i < procs.size(); ++i) {
+        if (i > 0) oss << ",";
+        const auto& p = procs[i];
+        oss << "{\"pid\":" << p.pid
+            << ",\"parent_pid\":" << p.parentPid
+            << ",\"name\":" << JsonQuote(p.name)
+            << ",\"label\":" << JsonQuote(p.label)
+            << ",\"is_root\":" << (p.isRoot ? "true" : "false") << "}";
+    }
+    oss << "]}";
+    return RpcResponse::Success(req.id, oss.str());
+}
+
+RpcResponse SentryService::HandleProcessRunning(const RpcRequest& req)
+{
+    auto procs = backend_.ListRunningProcesses();
+    std::ostringstream oss;
+    oss << "{\"processes\":[";
+    for (size_t i = 0; i < procs.size(); ++i) {
+        if (i > 0) oss << ",";
+        const auto& p = procs[i];
+        oss << "{\"pid\":" << p.pid
+            << ",\"name\":" << JsonQuote(p.name)
+            << ",\"monitored\":" << (p.isRoot ? "true" : "false") << "}";
     }
     oss << "]}";
     return RpcResponse::Success(req.id, oss.str());

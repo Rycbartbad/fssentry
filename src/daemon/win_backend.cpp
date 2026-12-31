@@ -39,10 +39,10 @@ ServiceStatus WinSentryBackend::GetStatus()
         st.rebaseKeep  = config_.rebaseKeep;
     }
     st.trackedFiles = store_.ListTrackedPaths().size();
-    auto pids = procTracker_.GetMonitoredPids();
-    st.monitoredPids.reserve(pids.size());
-    for (DWORD pid : pids) {
-        st.monitoredPids.push_back(static_cast<uint32_t>(pid));
+    st.monitoredProcesses = ListMonitoredProcesses();
+    st.monitoredPids.reserve(st.monitoredProcesses.size());
+    for (const auto& p : st.monitoredProcesses) {
+        st.monitoredPids.push_back(p.pid);
     }
     return st;
 }
@@ -362,6 +362,17 @@ void WinSentryBackend::ApplyAutoMutedPattern(const std::wstring& pattern)
     for (const auto& existing : config_.autoBlacklist) {
         if (NormalizePathKey(existing) == normNew) return;
     }
+    // 若新规则是目录通配符 dir\*，顺带清理此前已写入的 dir\子项，避免 fssentry.ini 膨胀
+    if (normNew.size() >= 2 && normNew.compare(normNew.size() - 2, 2, L"\\*") == 0) {
+        std::wstring prefix = normNew.substr(0, normNew.size() - 1);
+        config_.autoBlacklist.erase(
+            std::remove_if(config_.autoBlacklist.begin(), config_.autoBlacklist.end(),
+                [&](const std::wstring& existing) {
+                    std::wstring ne = NormalizePathKey(existing);
+                    return ne != normNew && ne.rfind(prefix, 0) == 0;
+                }),
+            config_.autoBlacklist.end());
+    }
     config_.autoBlacklist.push_back(pattern);
     SyncBlacklistAndPersistLocked();
 }
@@ -452,6 +463,33 @@ bool WinSentryBackend::RegisterProcess(uint32_t pid,
     return true;
 }
 
+bool WinSentryBackend::RegisterProcessByName(const std::string& processName,
+                                             size_t& outMonitoredCount)
+{
+    if (processName.empty()) return false;
+    std::wstring wname = ToWide(processName);
+    {
+        std::lock_guard<std::mutex> lock(cfgMutex_);
+        bool exists = false;
+        for (const auto& existing : config_.processes) {
+            if (_wcsicmp(existing.c_str(), wname.c_str()) == 0) {
+                exists = true;
+                break;
+            }
+        }
+        if (!exists) {
+            config_.processes.push_back(wname);
+        }
+        procTracker_.LoadWhitelist(config_.processes);
+        if (!defaultConfigPath_.empty()) {
+            SaveConfigToFile(defaultConfigPath_, config_);
+        }
+    }
+    procTracker_.DiscoverRunningProcesses();
+    outMonitoredCount = procTracker_.GetMonitoredPids().size();
+    return true;
+}
+
 bool WinSentryBackend::UnregisterProcess(uint32_t pid, size_t& outMonitoredCount)
 {
     if (pid == 0) return false;
@@ -471,6 +509,39 @@ std::vector<uint32_t> WinSentryBackend::ListMonitoredPids()
     out.reserve(pids.size());
     for (DWORD pid : pids) {
         out.push_back(static_cast<uint32_t>(pid));
+    }
+    return out;
+}
+
+std::vector<MonitoredProcessInfo> WinSentryBackend::ListMonitoredProcesses()
+{
+    auto details = procTracker_.GetMonitoredProcessDetails();
+    std::vector<MonitoredProcessInfo> out;
+    out.reserve(details.size());
+    for (const auto& d : details) {
+        MonitoredProcessInfo info;
+        info.pid = static_cast<uint32_t>(d.pid);
+        info.parentPid = static_cast<uint32_t>(d.parentPid);
+        info.name = ToUtf8(d.name);
+        info.label = ToUtf8(d.label);
+        info.isRoot = d.isRoot;
+        out.push_back(std::move(info));
+    }
+    return out;
+}
+
+std::vector<MonitoredProcessInfo> WinSentryBackend::ListRunningProcesses()
+{
+    auto details = procTracker_.ListRunningUserProcesses();
+    std::vector<MonitoredProcessInfo> out;
+    out.reserve(details.size());
+    for (const auto& d : details) {
+        MonitoredProcessInfo info;
+        info.pid = static_cast<uint32_t>(d.pid);
+        info.parentPid = static_cast<uint32_t>(d.parentPid);
+        info.name = ToUtf8(d.name);
+        info.isRoot = d.isRoot;
+        out.push_back(std::move(info));
     }
     return out;
 }

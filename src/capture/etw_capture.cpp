@@ -369,12 +369,18 @@ void EtwCapture::OnEvent(EVENT_RECORD* pEvent)
             unsigned fixed = (unsigned)(ps + ps + ttid_sz + 4 + 4 + 4);
             if (dlen >= fixed + 2) {
                 memcpy(&fObj, data + ps, ps);
+                uint32_t createOptions = 0;
+                memcpy(&createOptions, data + ps + ps + ttid_sz, 4);
                 wchar_t* pt = (wchar_t*)(data + fixed);
                 int mc = (dlen - fixed) / 2; if (mc > 256) mc = 256;
                 int al = 0;
                 while (al < mc && pt[al]) al++;
                 fileMap_.Put(fObj, std::wstring(pt, al));
                 resolved = pt;
+                // FILE_DELETE_ON_CLOSE (0x00001000) 打开即标记删除，直接归类为 DELETE(70)
+                if ((createOptions & 0x00001000u) != 0) {
+                    op = 70;
+                }
             }
             break;
         }
@@ -397,11 +403,23 @@ void EtwCapture::OnEvent(EVENT_RECORD* pEvent)
             break;
         }
 
-        case 65: case 66: case 73: {
+        case 65: case 66: case 69: case 70: case 71: case 73: case 74: case 75: {
+            // FileIo_SimpleOp (65/66/70/73) 为 3*ps+4 = 28B，FileIo_Info (69/70/71/74/75) 为 4*ps+8 = 40B；
+            // 两者 FileObject / FileKey 均在偏移 ps / 2*ps，按最小长度 28B 解析可同时兼容并捕获 Remove-Item 的 DELETE(70)
             unsigned total = ps + ps + ps + ttid_sz;
             if (dlen >= total) {
                 memcpy(&fObj, data + ps, ps);
                 memcpy(&fKey, data + ps + ps, ps);
+                // Windows 10/11 下 Remove-Item / DeleteFileW 常通过 SetInfo(69) + FileDispositionInformationEx(64) 删除文件
+                if (op == 69 && dlen >= (ULONG)(4 * ps + 8)) {
+                    uint32_t infoClass = 0;
+                    memcpy(&infoClass, data + 4 * ps + 4, 4);
+                    if (infoClass == 13 || infoClass == 64) {
+                        op = 70; // FileDispositionInformation / Ex -> DELETE
+                    } else if (infoClass == 10 || infoClass == 65) {
+                        op = 71; // FileRenameInformation / Ex -> RENAME
+                    }
+                }
                 resolved = FileMapResolve(fKey, fObj);
                 if (!resolved) {
                     if (ResolvePathLazy(pid, fKey, fObj)) {
@@ -409,16 +427,6 @@ void EtwCapture::OnEvent(EVENT_RECORD* pEvent)
                         resolved = v ? v->c_str() : nullptr;
                     }
                 }
-            }
-            break;
-        }
-
-        case 69: case 70: case 71: case 74: case 75: {
-            unsigned total = ps + ps + ps + ps + ttid_sz + 4;
-            if (dlen >= total) {
-                memcpy(&fObj, data + ps, ps);
-                memcpy(&fKey, data + ps + ps, ps);
-                resolved = FileMapResolve(fKey, fObj);
             }
             break;
         }

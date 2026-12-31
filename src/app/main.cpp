@@ -181,7 +181,7 @@ int main()
 
         // 仅对实际写入/修改（68/69/71）及写脏句柄关闭（65/66）投递快照，避免只读文件 Close 产生噪声
         bool shouldSnapshot = false;
-        if (info.opcode == 68 || info.opcode == 69 || info.opcode == 71) {
+        if (info.opcode == 68 || info.opcode == 69 || info.opcode == 70 || info.opcode == 71) {
             std::wstring key = NormalizePathKey(info.path);
             {
                 std::lock_guard<std::mutex> lk(writtenMutex);

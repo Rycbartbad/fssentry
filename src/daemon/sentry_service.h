@@ -12,12 +12,21 @@
 
 namespace fssentry {
 
+struct MonitoredProcessInfo {
+    uint32_t pid = 0;
+    uint32_t parentPid = 0;
+    std::string name;
+    std::string label;
+    bool isRoot = false;
+};
+
 struct ServiceStatus {
     std::string repoPath;
     size_t trackedFiles = 0;
     std::vector<uint32_t> monitoredPids;
     int maxVersions = 50;
     int rebaseKeep = 10;
+    std::vector<MonitoredProcessInfo> monitoredProcesses;
 };
 
 struct TrackedFileSummary {
@@ -82,9 +91,13 @@ public:
                                  const std::string& /*label*/,
                                  bool /*includeChildren*/,
                                  size_t& /*outMonitoredCount*/) { return false; }
+    virtual bool RegisterProcessByName(const std::string& /*processName*/,
+                                       size_t& /*outMonitoredCount*/) { return false; }
     virtual bool UnregisterProcess(uint32_t /*pid*/,
                                    size_t& /*outMonitoredCount*/) { return false; }
     virtual std::vector<uint32_t> ListMonitoredPids() { return GetStatus().monitoredPids; }
+    virtual std::vector<MonitoredProcessInfo> ListMonitoredProcesses() { return GetStatus().monitoredProcesses; }
+    virtual std::vector<MonitoredProcessInfo> ListRunningProcesses() { return {}; }
 };
 
 /// @brief 多前端统一业务门面，将全部 v1 RPC 方法注册到 RpcDispatcher
@@ -113,6 +126,7 @@ private:
     RpcResponse HandleProcessAdd(const RpcRequest& req);
     RpcResponse HandleProcessRemove(const RpcRequest& req);
     RpcResponse HandleProcessList(const RpcRequest& req);
+    RpcResponse HandleProcessRunning(const RpcRequest& req);
 
     ISentryBackend& backend_;
     EventBus& eventBus_;

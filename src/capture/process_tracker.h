@@ -11,6 +11,14 @@
 
 namespace fssentry {
 
+struct TrackedProcessDetail {
+    DWORD pid = 0;
+    DWORD parentPid = 0;
+    std::wstring name;
+    std::wstring label;
+    bool isRoot = false;
+};
+
 class ProcessTracker {
 public:
     void LoadWhitelist(const std::vector<std::wstring>& names);
@@ -37,6 +45,9 @@ public:
     bool IsMonitored(DWORD pid) const;
     bool IsPathBlacklisted(const std::wstring& filePath) const;
     std::set<DWORD> GetMonitoredPids() const;
+    std::vector<TrackedProcessDetail> GetMonitoredProcessDetails() const;
+    /// @brief 枚举当前运行中的常见用户/开发程序（按程序名聚合，过滤底层 OS 噪声），供前端傻瓜式点选
+    std::vector<TrackedProcessDetail> ListRunningUserProcesses() const;
 
 private:
     mutable SRWLOCK lock_{SRWLOCK_INIT};
@@ -45,6 +56,7 @@ private:
     std::set<DWORD> monitoredPids_;
     // 动态上报的根 PID -> 是否递归追踪其子进程树
     std::unordered_map<DWORD, bool> dynamicRoots_;
+    std::unordered_map<DWORD, std::wstring> dynamicLabels_;
     // 禁止向子进程扩散的 PID 集合（当某个动态根显式设置 includeChildren=false 时）
     std::set<DWORD> noInheritPids_;
 };

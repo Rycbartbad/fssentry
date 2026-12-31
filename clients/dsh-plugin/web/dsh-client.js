@@ -569,10 +569,22 @@ window.__ModuleLoader__.load({
         // 实时事件与进程
         var evsSt = React.useState([]);
         var events = evsSt[0], setEvents = evsSt[1];
-        var evTypeSt = React.useState("all");
+        var evTypeSt = React.useState("io_all");
         var evTypeFilter = evTypeSt[0], setEvTypeFilter = evTypeSt[1];
-        var pidInputSt = React.useState("");
-        var pidInput = pidInputSt[0], setPidInput = pidInputSt[1];
+        var pickerOpenSt = React.useState(false);
+        var pickerOpen = pickerOpenSt[0], setPickerOpen = pickerOpenSt[1];
+        var runningSt = React.useState([]);
+        var runningProcs = runningSt[0], setRunningProcs = runningSt[1];
+        var procSearchSt = React.useState("");
+        var procSearch = procSearchSt[0], setProcSearch = procSearchSt[1];
+        var expProcSt = React.useState({});
+        var expandedProcs = expProcSt[0], setExpandedProcs = expProcSt[1];
+
+        var loadRunningProcs = React.useCallback(function () {
+          return apiGet("/api/processes/running")
+            .then(function (res) { setRunningProcs(res.processes || []); })
+            .catch(function () {});
+        }, []);
 
         var noticeSt = React.useState(null);
         var notice = noticeSt[0], setNotice = noticeSt[1];
@@ -819,18 +831,84 @@ window.__ModuleLoader__.load({
           return order;
         }, [visibleNoiseItems]);
 
+        function decodeOpcode(op) {
+          var n = Number(op);
+          if (n === 64) return { label: "CREATE", color: "var(--md-green)" };
+          if (n === 65) return { label: "CLEANUP", color: "var(--md-on-surface-variant)" };
+          if (n === 66) return { label: "CLOSE", color: "var(--md-on-surface-variant)" };
+          if (n === 67) return { label: "READ", color: "var(--md-primary)" };
+          if (n === 68) return { label: "WRITE", color: "var(--md-green)" };
+          if (n === 69) return { label: "SETINFO", color: "var(--md-amber)" };
+          if (n === 70) return { label: "DELETE", color: "var(--md-red)" };
+          if (n === 71) return { label: "RENAME", color: "var(--md-amber)" };
+          return { label: "IO(" + n + ")", color: "var(--md-on-surface-variant)" };
+        }
+
         var visibleEvents = React.useMemo(function () {
           return events.filter(function (e) {
-            if (evTypeFilter === "all") return e.type !== "io.event";
-            if (evTypeFilter === "io") return e.type === "io.event";
+            var op = Number(e.opcode);
+            if (evTypeFilter === "io_all") {
+              // 展示 WRITE/READ/CREATE/DELETE/RENAME/SETINFO 与快照/分支/进程事件，默认隐藏噪声自动静音与无意义 CLEANUP/CLOSE
+              if (e.type === "noise.auto_muted") return false;
+              if (e.type === "io.event") return op !== 65 && op !== 66;
+              return true;
+            }
+            if (evTypeFilter === "write") {
+              if (e.type === "snapshot.created" || e.type === "branch.changed") return true;
+              return e.type === "io.event" && (op === 64 || op === 68 || op === 69 || op === 70 || op === 71);
+            }
+            if (evTypeFilter === "read") {
+              return e.type === "io.event" && op === 67;
+            }
             if (evTypeFilter === "snapshot") return e.type === "snapshot.created" || e.type === "branch.changed";
             if (evTypeFilter === "noise") return e.type && e.type.indexOf("noise.") === 0;
-            if (evTypeFilter === "process") return e.type === "process.changed";
+            if (evTypeFilter === "raw_all") return true;
             return true;
           });
         }, [events, evTypeFilter]);
 
         var pids = (status.data && status.data.monitored_pids) || [];
+        var processTree = React.useMemo(function () {
+          var rawProcs = (status.data && status.data.monitored_processes) || [];
+          if (rawProcs.length === 0 && pids.length > 0) {
+            rawProcs = pids.map(function (pid) {
+              return { pid: pid, parent_pid: 0, name: "进程 " + pid, label: "", is_root: true };
+            });
+          }
+          var byPid = {};
+          for (var i = 0; i < rawProcs.length; i++) {
+            var p = rawProcs[i];
+            byPid[p.pid] = {
+              pid: p.pid,
+              parent_pid: p.parent_pid || 0,
+              name: p.name || ("进程 " + p.pid),
+              label: p.label || "",
+              is_root: Boolean(p.is_root),
+              children: []
+            };
+          }
+          var roots = [];
+          for (var j = 0; j < rawProcs.length; j++) {
+            var node = byPid[rawProcs[j].pid];
+            var parent = node.parent_pid && byPid[node.parent_pid];
+            if (parent && parent.pid !== node.pid) {
+              parent.children.push(node);
+            } else {
+              roots.push(node);
+            }
+          }
+          var countDesc = function (n) {
+            var total = 0;
+            for (var k = 0; k < n.children.length; k++) {
+              total += 1 + countDesc(n.children[k]);
+            }
+            n.descCount = total;
+            return total;
+          };
+          for (var r = 0; r < roots.length; r++) countDesc(roots[r]);
+          roots.sort(function (a, b) { return b.descCount - a.descCount || a.name.localeCompare(b.name); });
+          return { roots: roots, totalCount: rawProcs.length };
+        }, [status.data, pids]);
         var userFileCount = files.length - hiddenSystemFileCount;
 
         /* ── 顶部清爽 MD3 下划线导航栏（零嵌套气泡） ────────────── */
@@ -1014,7 +1092,7 @@ window.__ModuleLoader__.load({
             { className: "fss-ov-metrics" },
             h("div", null, h("div", { className: "fss-ov-mval" }, String(userGroups.length)), h("div", { className: "fss-ov-mlbl" }, "工作目录")),
             h("div", null, h("div", { className: "fss-ov-mval" }, String(userFileCount)), h("div", { className: "fss-ov-mlbl" }, "工作区文件")),
-            h("div", null, h("div", { className: "fss-ov-mval" }, String(pids.length)), h("div", { className: "fss-ov-mlbl" }, "监控进程 PID")),
+            h("div", null, h("div", { className: "fss-ov-mval" }, String(pids.length)), h("div", { className: "fss-ov-mlbl" }, "监控中进程")),
             hiddenSystemFileCount > 0
               ? h("div", null, h("div", { className: "fss-ov-mval", style: { color: "var(--md-on-surface-variant)" } }, String(hiddenSystemFileCount)), h("div", { className: "fss-ov-mlbl" }, "已折叠系统/缓存文件"))
               : null
@@ -1755,14 +1833,98 @@ window.__ModuleLoader__.load({
           )
         );
 
-        /* ── Tab 3: 简洁进程树与实时事件表 ──────────────────────── */
+        /* ── Tab 3: 可读应用进程树 + 傻瓜式程序点选 + WRITE/READ 事件流 ── */
         var evFilters = [
-          { id: "all", label: "核心事件" },
+          { id: "io_all", label: "WRITE / READ" },
+          { id: "write", label: "写入与删除" },
+          { id: "read", label: "仅读取 (READ)" },
           { id: "snapshot", label: "快照/分支" },
-          { id: "noise", label: "噪声" },
-          { id: "process", label: "进程" },
-          { id: "io", label: "原始 IO" }
+          { id: "noise", label: "噪声与静音" },
+          { id: "raw_all", label: "全部含 CLOSE" }
         ];
+
+        function formatEventMeta(ev) {
+          if (ev.type === "io.event") return decodeOpcode(ev.opcode);
+          if (ev.type === "snapshot.created") return { label: "SNAPSHOT", color: "var(--md-green)" };
+          if (ev.type === "branch.changed") return { label: "BRANCH", color: "var(--md-primary)" };
+          if (ev.type === "noise.suggested") return { label: "待审噪声", color: "var(--md-amber)" };
+          if (ev.type === "noise.auto_muted") return { label: "已静音", color: "var(--md-on-surface-variant)" };
+          if (ev.type === "process.changed") {
+            return ev.action === "remove"
+              ? { label: "进程移出", color: "var(--md-on-surface-variant)" }
+              : { label: "进程接入", color: "var(--md-primary)" };
+          }
+          return { label: ev.type || "EVENT", color: "var(--md-on-surface-variant)" };
+        }
+
+        var filteredRunning = React.useMemo(function () {
+          var kw = procSearch.trim().toLowerCase();
+          if (!kw) return runningProcs;
+          return runningProcs.filter(function (p) {
+            return p.name.toLowerCase().indexOf(kw) >= 0 || String(p.pid).indexOf(kw) >= 0;
+          });
+        }, [runningProcs, procSearch]);
+
+        function renderProcessNode(node, depth) {
+          var hasKids = node.children.length > 0;
+          var open = Boolean(expandedProcs[node.pid]);
+          return h(
+            "div",
+            { key: node.pid },
+            h(
+              "div",
+              {
+                className: "fss-row",
+                style: { cursor: hasKids ? "pointer" : "default" },
+                title: node.name + " (PID " + node.pid + ")",
+                onClick: hasKids
+                  ? function () {
+                      setExpandedProcs(function (prev) {
+                        var next = Object.assign({}, prev);
+                        next[node.pid] = !open;
+                        return next;
+                      });
+                    }
+                  : undefined
+              },
+              hasKids
+                ? h("span", { className: "fss-chevron" + (open ? " open" : "") }, IconChevron())
+                : h("span", { className: "fss-dot", style: { color: depth === 0 ? "var(--md-green)" : "var(--md-on-surface-variant)", marginLeft: 3, marginRight: 3 } }),
+              h(
+                "div",
+                { style: { flex: 1, minWidth: 0 } },
+                h("div", { className: "fss-row-title", style: { fontWeight: depth === 0 ? 600 : 500 } }, node.name),
+                h(
+                  "div",
+                  { className: "fss-row-meta fss-mono", style: { fontSize: 11, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } },
+                  "PID " + node.pid + (node.descCount > 0 ? " · +" + node.descCount + " 子进程" : "")
+                )
+              ),
+              h(
+                "button",
+                {
+                  type: "button",
+                  className: "fss-btn sm",
+                  style: { color: "var(--md-on-surface-variant)", flexShrink: 0 },
+                  onClick: function (e) {
+                    e.stopPropagation();
+                    apiPost("/api/process/remove", { pid: node.pid })
+                      .then(function () { flash("已移出 " + node.name + " (PID " + node.pid + ")", "ok"); loadStatus(); })
+                      .catch(function (err) { flash(err.message, "err"); });
+                  }
+                },
+                "移出"
+              )
+            ),
+            hasKids && open
+              ? h(
+                  "div",
+                  { className: "fss-children" },
+                  node.children.map(function (child) { return renderProcessNode(child, depth + 1); })
+                )
+              : null
+          );
+        }
 
         var eventsPanel = h(
           "div",
@@ -1773,56 +1935,103 @@ window.__ModuleLoader__.load({
             h(
               "div",
               { className: "fss-rail-head" },
-              h("div", { style: { fontWeight: 600, fontSize: 13 } }, "监控进程树 (" + pids.length + ")"),
-              h("div", { style: { fontSize: 12, color: "var(--md-on-surface-variant)" } }, "ETW 自动继承所有派生子进程"),
               h(
                 "div",
-                { className: "fss-actions" },
-                h("input", { type: "number", className: "fss-input", style: { flex: 1 }, placeholder: "输入 PID…", value: pidInput, onChange: function (e) { setPidInput(e.target.value); } }),
+                { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 } },
+                h("div", { style: { fontWeight: 600, fontSize: 13 } }, "监控中的程序"),
                 h(
                   "button",
                   {
                     type: "button",
-                    className: "fss-btn sm filled",
+                    className: "fss-btn sm" + (pickerOpen ? " tonal" : " outlined"),
                     onClick: function () {
-                      var n = parseInt(pidInput, 10);
-                      if (!n || n <= 0) { flash("请输入有效 PID", "err"); return; }
-                      apiPost("/api/process/add", { pid: n, label: "dsh", include_children: true })
-                        .then(function () { setPidInput(""); flash("已纳入 PID=" + n + " 进程树", "ok"); loadStatus(); })
-                        .catch(function (e) { flash(e.message, "err"); });
+                      var next = !pickerOpen;
+                      setPickerOpen(next);
+                      if (next) loadRunningProcs();
                     }
                   },
-                  "添加"
+                  pickerOpen ? "完成" : "+ 添加程序"
                 )
-              )
+              ),
+              h(
+                "div",
+                { style: { fontSize: 12, color: "var(--md-on-surface-variant)" } },
+                pickerOpen
+                  ? "直接点选正在运行的程序即可永久监控（无需记 PID）"
+                  : processTree.roots.length + " 个主程序 · 共 " + processTree.totalCount + " 个进程"
+              ),
+              pickerOpen
+                ? h(
+                    "div",
+                    { className: "fss-search-wrap", style: { marginTop: 2 } },
+                    h("span", { className: "fss-search-ico" }, IconSearch()),
+                    h("input", {
+                      type: "search",
+                      className: "fss-search",
+                      placeholder: "搜索运行中程序，如 Code.exe…",
+                      value: procSearch,
+                      onChange: function (e) { setProcSearch(e.target.value); }
+                    })
+                  )
+                : null
             ),
-            h(
-              "div",
-              { className: "fss-rail-scroll" },
-              pids.length === 0
-                ? h("div", { className: "fss-empty", style: { padding: "24px 12px" } }, "暂无动态 PID")
-                : pids.map(function (pid) {
-                    return h(
-                      "div",
-                      { key: pid, className: "fss-row", style: { cursor: "default" } },
-                      h("span", { className: "fss-dot", style: { color: "var(--md-green)" } }),
-                      h("span", { className: "fss-row-title fss-mono" }, "PID " + pid),
-                      h(
-                        "button",
+            pickerOpen
+              ? h(
+                  "div",
+                  { className: "fss-rail-scroll" },
+                  procSearch.trim() && !/^\d+$/.test(procSearch.trim())
+                    ? h(
+                        "div",
                         {
-                          type: "button",
-                          className: "fss-btn sm danger",
+                          className: "fss-row",
+                          style: { borderBottom: "1px solid var(--md-hairline)", marginBottom: 4 },
                           onClick: function () {
-                            apiPost("/api/process/remove", { pid: pid })
-                              .then(function () { flash("已移出 PID=" + pid, "ok"); loadStatus(); })
+                            var nm = procSearch.trim();
+                            apiPost("/api/process/add", { name: nm })
+                              .then(function () { flash("已永久监控程序: " + nm, "ok"); setProcSearch(""); loadStatus(); loadRunningProcs(); })
                               .catch(function (e) { flash(e.message, "err"); });
                           }
                         },
-                        "移出"
+                        h("span", { className: "fss-row-title", style: { color: "var(--md-primary)" } }, "+ 监控程序 \"" + procSearch.trim() + "\"")
                       )
-                    );
-                  })
-            )
+                    : null,
+                  filteredRunning.length === 0
+                    ? h("div", { className: "fss-empty", style: { padding: "24px 12px" } }, "未找到匹配的运行中程序")
+                    : filteredRunning.map(function (rp) {
+                        return h(
+                          "div",
+                          { key: rp.name + "_" + rp.pid, className: "fss-row", style: { cursor: "default" } },
+                          h(
+                            "div",
+                            { style: { flex: 1, minWidth: 0 } },
+                            h("div", { className: "fss-row-title" }, rp.name),
+                            h("div", { className: "fss-row-meta fss-mono", style: { fontSize: 11 } }, "PID " + rp.pid)
+                          ),
+                          rp.monitored
+                            ? h("span", { className: "fss-row-meta", style: { color: "var(--md-green)" } }, "监控中")
+                            : h(
+                                "button",
+                                {
+                                  type: "button",
+                                  className: "fss-btn sm tonal",
+                                  onClick: function () {
+                                    apiPost("/api/process/add", { name: rp.name })
+                                      .then(function () { flash("已将 " + rp.name + " 加入监控白名单", "ok"); loadStatus(); loadRunningProcs(); })
+                                      .catch(function (e) { flash(e.message, "err"); });
+                                  }
+                                },
+                                "监控"
+                              )
+                        );
+                      })
+                )
+              : h(
+                  "div",
+                  { className: "fss-rail-scroll" },
+                  processTree.roots.length === 0
+                    ? h("div", { className: "fss-empty", style: { padding: "24px 12px" } }, "暂无正在监控的程序")
+                    : processTree.roots.map(function (root) { return renderProcessNode(root, 0); })
+                )
           ),
           h(
             "div",
@@ -1852,34 +2061,43 @@ window.__ModuleLoader__.load({
               "div",
               { className: "fss-tbl-head fss-ev-cols" },
               h("span", null, "时间"),
-              h("span", null, "事件类型"),
-              h("span", null, "目标路径 / 详情"),
+              h("span", null, "类型"),
+              h("span", null, "进程与目标路径"),
               h("span", { style: { textAlign: "right" } }, "操作")
             ),
             h(
               "div",
               { style: { flex: 1, minHeight: 0, overflowY: "auto" } },
               visibleEvents.length === 0
-                ? h("div", { className: "fss-empty" }, "等待实时事件推送…")
+                ? h("div", { className: "fss-empty" }, "等待实时 WRITE / READ / 快照事件…")
                 : visibleEvents.map(function (ev, idx) {
+                    var meta = formatEventMeta(ev);
+                    var procTag = ev.process ? "[" + ev.process + "] " : "";
                     var summary = ev.path
-                      ? ev.path + (ev.version !== undefined ? " (v" + ev.version + ")" : "")
+                      ? procTag + ev.path + (ev.version !== undefined ? " (v" + ev.version + ")" : "")
                       : ev.pattern
-                        ? ev.pattern + " (score=" + (ev.score !== undefined ? ev.score : "-") + ")"
-                        : JSON.stringify(ev);
-                    var canOpen = ev.type === "snapshot.created" && ev.path;
+                        ? ev.pattern + (ev.score !== undefined ? " · " + ev.score + "分" : "")
+                        : ev.name
+                          ? "程序 " + ev.name + (ev.monitored_count !== undefined ? " · 当前监控 " + ev.monitored_count + " 个进程" : "")
+                          : ev.pid
+                            ? "PID " + ev.pid + (ev.monitored_count !== undefined ? " · 当前监控 " + ev.monitored_count + " 个进程" : "")
+                            : JSON.stringify(ev);
+                    var canOpen = (ev.type === "snapshot.created" || (ev.type === "io.event" && (Number(ev.opcode) === 68 || Number(ev.opcode) === 70 || Number(ev.opcode) === 71))) && ev.path;
+                    var canRevert = ev.type === "noise.auto_muted" && ev.pattern;
                     return h(
                       "div",
-                      { key: idx, className: "fss-tbl-row fss-ev-cols fss-mono", style: { fontSize: 12 } },
-                      h("span", { style: { color: "var(--md-on-surface-variant)" } }, formatClock(ev.timestamp || ev._ts)),
-                      h("span", { style: { color: "var(--md-primary)", fontWeight: 500 } }, ev.type),
-                      h("span", { title: summary, style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, summary),
+                      { key: idx, className: "fss-tbl-row fss-ev-cols", style: { fontSize: 12 } },
+                      h("span", { className: "fss-mono", style: { color: "var(--md-on-surface-variant)" } }, formatClock(ev.timestamp || ev._ts)),
+                      h("span", { className: "fss-mono", style: { color: meta.color, fontWeight: 600 } }, meta.label),
+                      h("span", { className: "fss-mono", title: summary, style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, summary),
                       h(
                         "span",
                         { style: { textAlign: "right" } },
                         canOpen
                           ? h("button", { type: "button", className: "fss-btn sm", onClick: function () { setTab("snapshots"); openFile(ev.path, ""); } }, "查看")
-                          : "—"
+                          : canRevert
+                            ? h("button", { type: "button", className: "fss-btn sm warn", onClick: function () { apiPost("/api/noise/revert", { pattern: ev.pattern }).then(function () { flash("已撤销静音 " + ev.pattern, "ok"); loadNoise(); }).catch(function (e) { flash(e.message, "err"); }); } }, "撤销")
+                            : ""
                       )
                     );
                   })

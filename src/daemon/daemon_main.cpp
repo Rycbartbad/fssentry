@@ -354,7 +354,7 @@ static int RunDaemonCore(const DaemonOptions& opts, std::atomic<bool>& runningFl
                 eventBus.Publish("noise.suggested", ev.str());
             }
 
-            if (shouldSnapshot) {
+            if (shouldSnapshot || isDeleteOp) {
                 worker.Enqueue(info.path, info.timestamp);
             }
         }
