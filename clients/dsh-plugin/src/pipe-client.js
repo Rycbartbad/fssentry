@@ -312,6 +312,16 @@ export class FssentryPipeClient {
     return this.call('file.delete', { path: filePath });
   }
 
+  captureSnapshot(filePath, options = {}) {
+    const params = {
+      path: filePath,
+      recursive: options.recursive !== false,
+    };
+    if (options.maxFiles) params.max_files = Number(options.maxFiles);
+    if (options.maxFileBytes) params.max_file_bytes = Number(options.maxFileBytes);
+    return this.call('snapshot.capture', params);
+  }
+
   listNoise() {
     return this.call('noise.list', {});
   }

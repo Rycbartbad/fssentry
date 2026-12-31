@@ -50,6 +50,10 @@ public:
                       std::string& outErr) override;
     bool DeleteBranch(const std::string& path, const std::string& branch) override;
     bool DeleteTrackedFile(const std::string& path) override;
+    CaptureResult CaptureSnapshot(const std::string& path,
+                                  bool recursive,
+                                  size_t maxFiles,
+                                  uint64_t maxFileBytes) override;
 
     std::vector<NoiseCandidate> ListNoiseCandidates() override;
     bool AcceptNoiseCandidate(const std::string& id,

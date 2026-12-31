@@ -5,6 +5,12 @@
  */
 
 import { FssentryPipeClient, FssentryRpcError, resolveRuntimeFilePath } from './pipe-client.js';
+import {
+  createPreCaptureMiddleware,
+  extractPathsFromShellCommand,
+  extractPreCaptureTargets,
+  resolveExecutionCwd,
+} from './pre-capture.js';
 import { createFssentryTools } from './tools.js';
 import { createFssentryWebHandler, startStandaloneWebServer } from './web-server.js';
 
@@ -12,6 +18,10 @@ export {
   FssentryPipeClient,
   FssentryRpcError,
   resolveRuntimeFilePath,
+  createPreCaptureMiddleware,
+  extractPathsFromShellCommand,
+  extractPreCaptureTargets,
+  resolveExecutionCwd,
   createFssentryTools,
   createFssentryWebHandler,
   startStandaloneWebServer,
@@ -29,6 +39,10 @@ export const defaultConfig = {
   processLabel: 'dsh',
   includeChildren: true,
   enableRestoreTool: false,
+  enablePreCapture: true,
+  preCaptureTimeoutMs: 1500,
+  preCaptureMaxFiles: 200,
+  preCaptureMaxFileBytes: 50 * 1024 * 1024,
   subscribeEvents: true,
   autoReconnect: true,
   reconnectDelayMs: 3000,
@@ -176,6 +190,21 @@ export function apply(ctx, rawConfig = {}) {
       if (typeof maybeDispose === 'function') {
         disposers.push(maybeDispose);
       }
+    }
+
+    // 挂载 DeepSeek Harness `tools/execute` 同步预拍中间件：在删除/覆写执行前抢先落盘 v0 快照
+    if (config.enablePreCapture && typeof toolsCtx?.on === 'function') {
+      const preCaptureMw = createPreCaptureMiddleware(client, {
+        timeoutMs: config.preCaptureTimeoutMs,
+        maxFiles: config.preCaptureMaxFiles,
+        maxFileBytes: config.preCaptureMaxFileBytes,
+        logger,
+      });
+      const offPreCapture = toolsCtx.on('tools/execute', preCaptureMw);
+      if (typeof offPreCapture === 'function') {
+        disposers.push(offPreCapture);
+      }
+      logger.info('已启用 tools/execute 同步预拍中间件（删/改前自动备份存量文件）');
     }
   });
 

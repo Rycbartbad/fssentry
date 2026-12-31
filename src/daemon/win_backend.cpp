@@ -349,6 +349,131 @@ bool WinSentryBackend::DeleteTrackedFile(const std::string& path)
     return true;
 }
 
+CaptureResult WinSentryBackend::CaptureSnapshot(const std::string& path,
+                                                bool recursive,
+                                                size_t maxFiles,
+                                                uint64_t maxFileBytes)
+{
+    CaptureResult out;
+    if (path.empty() || maxFiles == 0) return out;
+
+    std::wstring wpath = ToWide(path);
+    for (auto& ch : wpath) {
+        if (ch == L'/') ch = L'\\';
+    }
+    while (wpath.size() > 3 && wpath.back() == L'\\') {
+        wpath.pop_back();
+    }
+
+    DWORD attr = GetFileAttributesW(wpath.c_str());
+    if (attr == INVALID_FILE_ATTRIBUTES) {
+        return out;
+    }
+
+    int maxVersions = 50;
+    int rebaseKeep = 10;
+    {
+        std::lock_guard<std::mutex> lock(cfgMutex_);
+        maxVersions = config_.maxVersions;
+        rebaseKeep = config_.rebaseKeep;
+    }
+
+    auto captureOneFile = [&](const std::wstring& filePath) {
+        if (procTracker_.IsPathBlacklisted(filePath)) {
+            out.skipped++;
+            return;
+        }
+        WIN32_FILE_ATTRIBUTE_DATA fad = {};
+        if (!GetFileAttributesExW(filePath.c_str(), GetFileExInfoStandard, &fad) ||
+            (fad.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
+            out.skipped++;
+            return;
+        }
+        uint64_t fileSize = (static_cast<uint64_t>(fad.nFileSizeHigh) << 32) | fad.nFileSizeLow;
+        if (maxFileBytes > 0 && fileSize > maxFileBytes) {
+            out.skipped++;
+            return;
+        }
+
+        std::string hash = ComputeFileHash(filePath);
+        if (hash.empty() || !verTracker_.ShouldSnapshot(filePath, hash)) {
+            out.skipped++;
+            return;
+        }
+
+        FILETIME ft;
+        GetSystemTimeAsFileTime(&ft);
+        uint64_t nowTs = (static_cast<uint64_t>(ft.dwHighDateTime) << 32) | ft.dwLowDateTime;
+
+        int prevVer = verTracker_.HasBaseFile(filePath)
+            ? verTracker_.GetVersionCount(filePath) - 1
+            : -1;
+        auto si = store_.StoreSnapshot(filePath, nowTs, prevVer);
+        if (si.version < 0) {
+            out.skipped++;
+            return;
+        }
+
+        verTracker_.RecordSnapshot(filePath, hash);
+        int publishedVer = si.version;
+        int vc = verTracker_.GetVersionCount(filePath);
+        if (maxVersions > 0 && vc >= maxVersions) {
+            if (store_.RebaseChain(filePath, vc - 1, rebaseKeep)) {
+                verTracker_.ResetAfterRebase(filePath, rebaseKeep);
+                publishedVer = rebaseKeep - 1;
+            }
+        }
+        out.captured.push_back({ToUtf8(filePath), publishedVer, nowTs, si.fileSize});
+    };
+
+    if (!(attr & FILE_ATTRIBUTE_DIRECTORY)) {
+        captureOneFile(wpath);
+        return out;
+    }
+
+    if (!recursive) {
+        return out;
+    }
+
+    auto shouldSkipDirName = [](const std::wstring& name) -> bool {
+        return _wcsicmp(name.c_str(), L".git") == 0 ||
+               _wcsicmp(name.c_str(), L"node_modules") == 0 ||
+               _wcsicmp(name.c_str(), L"__pycache__") == 0 ||
+               _wcsicmp(name.c_str(), L".venv") == 0 ||
+               _wcsicmp(name.c_str(), L".cache") == 0 ||
+               _wcsicmp(name.c_str(), L"Code Cache") == 0 ||
+               _wcsicmp(name.c_str(), L"GPUCache") == 0;
+    };
+
+    std::error_code ec;
+    auto opts = std::filesystem::directory_options::skip_permission_denied;
+    std::filesystem::recursive_directory_iterator it(std::filesystem::path(wpath), opts, ec);
+    std::filesystem::recursive_directory_iterator end;
+    for (; !ec && it != end; it.increment(ec)) {
+        if (out.captured.size() >= maxFiles) {
+            out.truncated = true;
+            break;
+        }
+        std::error_code stEc;
+        if (it->is_symlink(stEc) || stEc) {
+            if (it->is_directory(stEc)) it.disable_recursion_pending();
+            continue;
+        }
+        if (it->is_directory(stEc)) {
+            std::wstring dname = it->path().filename().wstring();
+            std::wstring dpath = it->path().wstring();
+            if (shouldSkipDirName(dname) || procTracker_.IsPathBlacklisted(dpath + L"\\*")) {
+                it.disable_recursion_pending();
+            }
+            continue;
+        }
+        if (it->is_regular_file(stEc)) {
+            captureOneFile(it->path().wstring());
+        }
+    }
+    return out;
+}
+
 void WinSentryBackend::SyncBlacklistAndPersistLocked()
 {
     AppConfig expanded = config_;

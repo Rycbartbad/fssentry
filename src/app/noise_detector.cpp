@@ -105,10 +105,11 @@ static bool ContainsSubstr(const std::wstring& haystack, const std::wstring& nee
 
 static bool LooksLikeRandomTempName(const std::wstring& fileNameLower)
 {
-    if (fileNameLower.rfind(L"~rf", 0) == 0 ||
+    if (ContainsSubstr(fileNameLower, L"~rf") ||
         fileNameLower.rfind(L"tmp", 0) == 0 ||
         fileNameLower.rfind(L"_tmp", 0) == 0 ||
         fileNameLower.rfind(L".tmp", 0) == 0 ||
+        (fileNameLower.size() > 7 && fileNameLower.compare(fileNameLower.size() - 7, 7, L".tmpdir") == 0) ||
         ContainsSubstr(fileNameLower, L"hmr-clock-")) {
         return true;
     }
@@ -185,6 +186,9 @@ static bool IsStrictScratchZone(const std::vector<std::wstring>& segs,
     };
     for (size_t i = 0; i + 1 < segs.size(); ++i) {
         if (IsInSet(segs[i], kScratchDirs)) return true;
+        if (segs[i].size() > 7 && segs[i].compare(segs[i].size() - 7, 7, L".tmpdir") == 0) {
+            return true;
+        }
     }
     if (ContainsSubstr(normPath, L"\\appdata\\local\\") ||
         ContainsSubstr(normPath, L"\\appdata\\roaming\\npm\\") ||
@@ -245,7 +249,7 @@ static bool IsMeaningfulUserExt(const std::wstring& ext)
 static bool IsEphemeralExt(const std::wstring& ext, const std::wstring& fileNameLower)
 {
     static const std::unordered_set<std::wstring> kEphExts = {
-        L".tmp", L".temp", L".bak", L".swp", L".swo",
+        L".tmp", L".tmpdir", L".temp", L".bak", L".swp", L".swo",
         L".lock", L".lck", L".pid", L".log", L".crdownload", L".part",
         L".obj", L".o", L".pdb", L".ilk", L".pch", L".ipch", L".tlog", L".pyc", L".pyo",
         L".pf", L".nls", L".idx", L".pack"

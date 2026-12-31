@@ -14,7 +14,7 @@
 
 ```powershell
 # 注册开机自启 Windows 服务
-.\build\Release\fssentryd.exe --install-service --config "D:\Antigravity Workspace\fssentry\config\fssentry.ini"
+.\build\Release\fssentryd.exe --install-service --config "C:\path\to\fssentry\config\fssentry.ini"
 
 # 立即启动服务
 Start-Service fssentryd
@@ -29,13 +29,13 @@ Start-Service fssentryd
 
 ```powershell
 # DeepSeek Harness 桌面端（固定版本）
-dsh plugin --profile desktop add "github:Rycbartbad/fssentry#v0.11.1"
+dsh plugin --profile desktop add "github:Rycbartbad/fssentry#v0.12.1"
 
 # 或追踪最新主干（之后可直接 dsh plugin --profile desktop update dsh-plugin-fssentry）
 dsh plugin --profile desktop add "github:Rycbartbad/fssentry"
 
 # 或本地开发直连安装
-dsh plugin --profile desktop add "link:D:\Antigravity Workspace\fssentry\clients\dsh-plugin"
+dsh plugin --profile desktop add "link:C:\path\to\fssentry\clients\dsh-plugin"
 ```
 
 ### 3. 在 DSH 桌面端一键进入全宽 Material Design 3 界面（零 iframe、无需打开浏览器）
@@ -56,7 +56,7 @@ dsh plugin --profile desktop add "link:D:\Antigravity Workspace\fssentry\clients
 ```yaml
 - insert:
     - id: fssentry
-      name: "D:/Antigravity Workspace/fssentry/clients/dsh-plugin/src/index.js"
+      name: "C:/path/to/fssentry/clients/dsh-plugin/src/index.js"
       config:
         enabled: true
         autoRegisterPid: true

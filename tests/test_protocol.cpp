@@ -107,6 +107,16 @@ public:
         return versions_.erase(path) > 0;
     }
 
+    CaptureResult CaptureSnapshot(const std::string& path, bool, size_t, uint64_t) override {
+        CaptureResult res;
+        if (path == "D:\\app\\existing.txt") {
+            res.captured.push_back({path, 0, 2000, 12});
+        } else {
+            res.skipped = 1;
+        }
+        return res;
+    }
+
     bool RegisterProcess(uint32_t pid, const std::string&, bool, size_t& outCount) override {
         if (pid == 0) return false;
         pids_.push_back(pid);
@@ -312,6 +322,14 @@ static void TestRpcAndSentryService() {
     );
     TEST_CHECK(remProcResp.find("\"removed\":true") != std::string::npos);
     TEST_CHECK(receivedEvents.size() == 4);
+
+    // 7. snapshot.capture broadcasts snapshot.created
+    std::string capResp = dispatcher.DispatchRaw(
+        R"({"jsonrpc":"2.0","id":"9","token":"secret-token-123","method":"snapshot.capture","params":{"path":"D:\\app\\existing.txt","recursive":true}})"
+    );
+    TEST_CHECK(capResp.find("\"captured_count\":1") != std::string::npos);
+    TEST_CHECK(receivedEvents.size() == 5);
+    TEST_CHECK(receivedEvents[4].find("\"type\":\"snapshot.created\"") != std::string::npos);
 
     bus.Unsubscribe(subId);
     TEST_CHECK(bus.SubscriberCount() == 0);

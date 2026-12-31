@@ -47,6 +47,19 @@ struct RestoreResult {
     std::string error;
 };
 
+struct CapturedSnapshotItem {
+    std::string path;
+    int version = 0;
+    uint64_t timestamp = 0;
+    uint64_t fileSize = 0;
+};
+
+struct CaptureResult {
+    std::vector<CapturedSnapshotItem> captured;
+    size_t skipped = 0;
+    bool truncated = false;
+};
+
 /// @brief 守护进程存储与运行时后端抽象，便于跨平台单元测试与多传输层解耦
 class ISentryBackend {
 public:
@@ -79,6 +92,10 @@ public:
                               std::string& outErr) = 0;
     virtual bool DeleteBranch(const std::string& path, const std::string& branch) = 0;
     virtual bool DeleteTrackedFile(const std::string& path) = 0;
+    virtual CaptureResult CaptureSnapshot(const std::string& /*path*/,
+                                          bool /*recursive*/,
+                                          size_t /*maxFiles*/,
+                                          uint64_t /*maxFileBytes*/) { return {}; }
 
     // ── 自动噪声治理接口 ──
     virtual std::vector<NoiseCandidate> ListNoiseCandidates() { return {}; }
@@ -119,6 +136,7 @@ private:
     RpcResponse HandleBranchSwitch(const RpcRequest& req);
     RpcResponse HandleBranchDelete(const RpcRequest& req);
     RpcResponse HandleFileDelete(const RpcRequest& req);
+    RpcResponse HandleSnapshotCapture(const RpcRequest& req);
     RpcResponse HandleNoiseList(const RpcRequest& req);
     RpcResponse HandleNoiseAccept(const RpcRequest& req);
     RpcResponse HandleNoiseDismiss(const RpcRequest& req);

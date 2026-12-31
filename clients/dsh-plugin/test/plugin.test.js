@@ -637,6 +637,7 @@ test('Cordis v4 strict Proxy guard never throws "cannot get property ... without
     assert.equal(services.webServer.routes.length, 1);
     assert.equal(services.tools.list.length, 7);
     assert.equal(api.getUiUrl(), '/__fssentry/');
+    assert.equal((listeners.get('tools/execute') || []).length, 1);
 
     for (const fn of listeners.get('dispose') || []) {
       await fn();
@@ -644,4 +645,110 @@ test('Cordis v4 strict Proxy guard never throws "cannot get property ... without
   } finally {
     await mock.close();
   }
+});
+
+test('pre-capture parses PowerShell/Bash delete commands and captures synchronously BEFORE next() runs', async () => {
+  const { extractPathsFromShellCommand, extractPreCaptureTargets, createPreCaptureMiddleware } = await import('../src/pre-capture.js');
+
+  // 1. PowerShell Remove-Item -Force -LiteralPath (with spaces + quotes)
+  const p1 = extractPathsFromShellCommand(
+    `Remove-Item -Force -LiteralPath 'D:\\Test Workspace\\demo_proj\\tools'`,
+    'D:\\Test Workspace\\demo_proj',
+  );
+  assert.deepEqual(p1, ['D:\\Test Workspace\\demo_proj\\tools']);
+
+  // 2. Compound cd + relative Remove-Item + comma-separated paths + redirection
+  const p2 = extractPathsFromShellCommand(
+    `cd "D:\\work\\proj"; Remove-Item -Recurse -Force a.txt, "sub dir\\b.json"; echo hi > out.log`,
+    'D:\\other',
+  );
+  assert.deepEqual(p2, [
+    'D:\\work\\proj\\a.txt',
+    'D:\\work\\proj\\sub dir\\b.json',
+    'D:\\work\\proj\\out.log',
+  ]);
+
+  // 3. .NET File::Delete + Bash rm -rf + drive-root safety guard
+  const p3 = extractPathsFromShellCommand(
+    `[System.IO.File]::Delete('D:\\safe\\file.bin'); rm -rf ./build D:\\`,
+    'D:\\safe',
+  );
+  assert.deepEqual(p3, ['D:\\safe\\file.bin', 'D:\\safe\\build']);
+
+  // 3b. PowerShell variable + GetFullPath + if { Remove-Item -LiteralPath $resolved } + Unicode filename
+  const p3b = extractPathsFromShellCommand(
+    `$p = 'C:\\Users\\TestUser\\Documents\\sample\\示例文档.md'; $resolved = [System.IO.Path]::GetFullPath($p); if ($resolved -ne $p) { throw "Path mismatch: $resolved" }; if (Test-Path -LiteralPath $resolved -PathType Leaf) { Remove-Item -LiteralPath $resolved; "Deleted: $resolved" } else { "Not found: $resolved" }`,
+    'D:\\workspace',
+  );
+  assert.deepEqual(p3b, ['C:\\Users\\TestUser\\Documents\\sample\\示例文档.md']);
+
+  // 3c. foreach loop fallback extracting literal absolute paths alongside Remove-Item
+  const p3c = extractPathsFromShellCommand(
+    `foreach ($f in @('D:\\docs\\a.md', 'D:\\docs\\b.md')) { Remove-Item -Force -LiteralPath $f }`,
+    'D:\\docs',
+  );
+  assert.deepEqual(p3c, ['D:\\docs\\a.md', 'D:\\docs\\b.md']);
+
+  // 4. Direct write/edit/str_replace_editor tool target extraction
+  assert.deepEqual(
+    extractPreCaptureTargets({
+      name: 'write',
+      arguments: { file_path: 'src/app.js', content: 'x' },
+      agent: { session: { header: { cwd: 'D:\\repo' } } },
+    }),
+    ['D:\\repo\\src\\app.js'],
+  );
+  assert.deepEqual(
+    extractPreCaptureTargets({
+      name: 'str_replace_editor',
+      arguments: { command: 'view', path: 'D:\\repo\\a.js' },
+    }),
+    [],
+  );
+
+  // 5. Synchronous ordering guarantee: snapshot.capture MUST finish BEFORE next() runs
+  const timeline = [];
+  const fakeClient = {
+    async captureSnapshot(targetPath) {
+      timeline.push(`capture:start:${targetPath}`);
+      await new Promise((r) => setTimeout(r, 25));
+      timeline.push(`capture:done:${targetPath}`);
+      return { captured_count: 1, skipped: 0, truncated: false, captured: [{ path: targetPath, version: 0 }] };
+    },
+  };
+  const mw = createPreCaptureMiddleware(fakeClient, { timeoutMs: 1000 });
+  const res = await mw(
+    {
+      name: 'pwsh',
+      arguments: { command: `Remove-Item -Force -LiteralPath 'D:\\Test Workspace\\demo_proj\\tools'` },
+      agent: { session: { header: { cwd: 'D:\\Test Workspace\\demo_proj' } } },
+    },
+    async () => {
+      timeline.push('tool:next');
+      return { content: [{ type: 'text', text: 'ok' }], isError: false };
+    },
+  );
+  assert.equal(res.isError, false);
+  assert.deepEqual(timeline, [
+    'capture:start:D:\\Test Workspace\\demo_proj\\tools',
+    'capture:done:D:\\Test Workspace\\demo_proj\\tools',
+    'tool:next',
+  ]);
+
+  // 6. Fail-open guarantee: when fssentryd hangs or throws, next() STILL runs within timeout
+  const hangingClient = {
+    captureSnapshot() {
+      return new Promise(() => {}); // never resolves
+    },
+  };
+  const fastMw = createPreCaptureMiddleware(hangingClient, { timeoutMs: 40 });
+  let nextCalled = false;
+  await fastMw(
+    { name: 'write', arguments: { file_path: 'D:\\repo\\x.txt' } },
+    async () => {
+      nextCalled = true;
+      return { content: [], isError: false };
+    },
+  );
+  assert.equal(nextCalled, true);
 });

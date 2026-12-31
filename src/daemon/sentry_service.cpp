@@ -50,6 +50,7 @@ void SentryService::RegisterHandlers(RpcDispatcher& dispatcher)
     dispatcher.Register("branch.switch",   [this](const RpcRequest& r) { return HandleBranchSwitch(r); });
     dispatcher.Register("branch.delete",   [this](const RpcRequest& r) { return HandleBranchDelete(r); });
     dispatcher.Register("file.delete",     [this](const RpcRequest& r) { return HandleFileDelete(r); });
+    dispatcher.Register("snapshot.capture",[this](const RpcRequest& r) { return HandleSnapshotCapture(r); });
     dispatcher.Register("noise.list",      [this](const RpcRequest& r) { return HandleNoiseList(r); });
     dispatcher.Register("noise.accept",    [this](const RpcRequest& r) { return HandleNoiseAccept(r); });
     dispatcher.Register("noise.dismiss",   [this](const RpcRequest& r) { return HandleNoiseDismiss(r); });
@@ -355,6 +356,53 @@ RpcResponse SentryService::HandleFileDelete(const RpcRequest& req)
         return RpcResponse::Error(req.id, -32004, "Tracked file not found");
     }
     return RpcResponse::Success(req.id, "{\"deleted\":true}");
+}
+
+RpcResponse SentryService::HandleSnapshotCapture(const RpcRequest& req)
+{
+    std::string path = req.GetString("path");
+    if (path.empty()) {
+        return RpcResponse::Error(req.id, -32602, "Missing required param: path");
+    }
+    bool recursive = (req.GetString("recursive", "true") != "false");
+    int maxFilesInt = req.GetInt("max_files", 200);
+    if (maxFilesInt <= 0) maxFilesInt = 200;
+    if (maxFilesInt > 2000) maxFilesInt = 2000;
+
+    int maxBytesInt = req.GetInt("max_file_bytes", 50 * 1024 * 1024);
+    if (maxBytesInt <= 0) maxBytesInt = 50 * 1024 * 1024;
+    if (maxBytesInt > 200 * 1024 * 1024) maxBytesInt = 200 * 1024 * 1024;
+
+    CaptureResult res = backend_.CaptureSnapshot(
+        path,
+        recursive,
+        static_cast<size_t>(maxFilesInt),
+        static_cast<uint64_t>(maxBytesInt));
+
+    for (const auto& item : res.captured) {
+        std::ostringstream ev;
+        ev << "\"timestamp\":" << item.timestamp
+           << ",\"path\":" << JsonQuote(item.path)
+           << ",\"version\":" << item.version
+           << ",\"file_size\":" << item.fileSize;
+        eventBus_.Publish("snapshot.created", ev.str());
+    }
+
+    std::ostringstream oss;
+    oss << "{\"captured_count\":" << res.captured.size()
+        << ",\"skipped\":" << res.skipped
+        << ",\"truncated\":" << (res.truncated ? "true" : "false")
+        << ",\"captured\":[";
+    for (size_t i = 0; i < res.captured.size(); ++i) {
+        if (i > 0) oss << ",";
+        const auto& item = res.captured[i];
+        oss << "{\"path\":" << JsonQuote(item.path)
+            << ",\"version\":" << item.version
+            << ",\"file_size\":" << item.fileSize
+            << ",\"timestamp\":" << item.timestamp << "}";
+    }
+    oss << "]}";
+    return RpcResponse::Success(req.id, oss.str());
 }
 
 RpcResponse SentryService::HandleNoiseList(const RpcRequest& req)

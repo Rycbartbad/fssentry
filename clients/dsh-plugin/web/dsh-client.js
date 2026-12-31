@@ -727,6 +727,14 @@ window.__ModuleLoader__.load({
           return groupFilesByWorkspace(files);
         }, [files]);
 
+        var trackedFileSet = React.useMemo(function () {
+          var map = {};
+          for (var i = 0; i < files.length; i++) {
+            if (files[i] && files[i].path) map[String(files[i].path).toLowerCase()] = true;
+          }
+          return map;
+        }, [files]);
+
         var hiddenSystemFileCount = React.useMemo(function () {
           var n = 0;
           for (var i = 0; i < allGroups.length; i++) {
@@ -1779,8 +1787,8 @@ window.__ModuleLoader__.load({
                           "div",
                           { style: { display: "flex", alignItems: "center", gap: 8, minWidth: 0 } },
                           h("span", { className: "fss-chevron" + (grpOpen ? " open" : "") }, IconChevron()),
-                          h("span", { className: "fss-mono", style: { fontSize: 12, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: row.dir + "\\*" }, row.dir + "\\*"),
-                          h("span", { className: "fss-row-meta" }, row.items.length + " 项合并")
+                          h("span", { className: "fss-mono", style: { fontSize: 12, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: row.dir }, row.dir),
+                          h("span", { className: "fss-row-meta" }, row.items.length + " 项")
                         ),
                         h(
                           "div",
@@ -1845,7 +1853,7 @@ window.__ModuleLoader__.load({
                         ? h(
                             "div",
                             { className: "fss-noise-detail" },
-                            h("div", null, "共合并 " + row.items.length + " 项 · 总命中 " + row.totalHits + " 次"),
+                            h("div", null, row.items.length + " 项 · " + row.totalHits + " 次"),
                             row.items.slice(0, 30).map(function (sub) {
                               return h(
                                 "div",
@@ -2112,7 +2120,8 @@ window.__ModuleLoader__.load({
                           : ev.pid
                             ? "PID " + ev.pid + (ev.monitored_count !== undefined ? " · 当前监控 " + ev.monitored_count + " 个进程" : "")
                             : JSON.stringify(ev);
-                    var canOpen = (ev.type === "snapshot.created" || (ev.type === "io.event" && (Number(ev.opcode) === 68 || Number(ev.opcode) === 70 || Number(ev.opcode) === 71))) && ev.path;
+                    var hasSnap = Boolean(ev.path && trackedFileSet[String(ev.path).toLowerCase()]);
+                    var canOpen = Boolean(ev.path && (ev.type === "snapshot.created" || hasSnap));
                     var canRevert = ev.type === "noise.auto_muted" && ev.pattern;
                     return h(
                       "div",
