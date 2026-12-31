@@ -293,6 +293,11 @@ export function createFssentryWebHandler(client, options = {}) {
         sendJson(res, 200, await client.deleteTrackedFile(String(body.path || '')));
         return;
       }
+      if (method === 'POST' && pathname === '/api/folder/delete') {
+        const body = await readJsonBody(req);
+        sendJson(res, 200, await client.deleteTrackedFolder(String(body.path || '')));
+        return;
+      }
       if (method === 'GET' && pathname === '/api/noise') {
         sendJson(res, 200, await client.listNoise());
         return;

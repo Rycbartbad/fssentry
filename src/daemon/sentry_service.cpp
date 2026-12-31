@@ -50,6 +50,7 @@ void SentryService::RegisterHandlers(RpcDispatcher& dispatcher)
     dispatcher.Register("branch.switch",   [this](const RpcRequest& r) { return HandleBranchSwitch(r); });
     dispatcher.Register("branch.delete",   [this](const RpcRequest& r) { return HandleBranchDelete(r); });
     dispatcher.Register("file.delete",     [this](const RpcRequest& r) { return HandleFileDelete(r); });
+    dispatcher.Register("folder.delete",   [this](const RpcRequest& r) { return HandleFolderDelete(r); });
     dispatcher.Register("snapshot.capture",[this](const RpcRequest& r) { return HandleSnapshotCapture(r); });
     dispatcher.Register("timeline.list",   [this](const RpcRequest& r) { return HandleTimelineList(r); });
     dispatcher.Register("noise.list",      [this](const RpcRequest& r) { return HandleNoiseList(r); });
@@ -70,6 +71,8 @@ RpcResponse SentryService::HandleStatusGet(const RpcRequest& req)
         << ",\"tracked_files\":" << st.trackedFiles
         << ",\"max_versions\":" << st.maxVersions
         << ",\"rebase_keep\":" << st.rebaseKeep
+        << ",\"memory_bytes\":" << st.memoryBytes
+        << ",\"repo_size_bytes\":" << st.repoSizeBytes
         << ",\"monitored_pids\":[";
     for (size_t i = 0; i < st.monitoredPids.size(); ++i) {
         if (i > 0) oss << ",";
@@ -357,6 +360,27 @@ RpcResponse SentryService::HandleFileDelete(const RpcRequest& req)
         return RpcResponse::Error(req.id, -32004, "Tracked file not found");
     }
     return RpcResponse::Success(req.id, "{\"deleted\":true}");
+}
+
+RpcResponse SentryService::HandleFolderDelete(const RpcRequest& req)
+{
+    std::string path = req.GetString("path");
+    if (path.empty()) {
+        return RpcResponse::Error(req.id, -32602, "Missing required param: path");
+    }
+    size_t deletedCount = 0;
+    if (!backend_.DeleteTrackedFolder(path, deletedCount)) {
+        return RpcResponse::Error(req.id, -32004, "No tracked snapshots found under folder");
+    }
+    std::ostringstream ev;
+    ev << "\"path\":" << JsonQuote(path)
+       << ",\"action\":\"delete_folder\""
+       << ",\"deleted_count\":" << deletedCount;
+    eventBus_.Publish("branch.changed", ev.str());
+
+    std::ostringstream oss;
+    oss << "{\"deleted\":true,\"deleted_count\":" << deletedCount << "}";
+    return RpcResponse::Success(req.id, oss.str());
 }
 
 RpcResponse SentryService::HandleSnapshotCapture(const RpcRequest& req)

@@ -50,6 +50,7 @@ public:
                       std::string& outErr) override;
     bool DeleteBranch(const std::string& path, const std::string& branch) override;
     bool DeleteTrackedFile(const std::string& path) override;
+    bool DeleteTrackedFolder(const std::string& dirPath, size_t& outDeletedCount) override;
     CaptureResult CaptureSnapshot(const std::string& path,
                                   bool recursive,
                                   size_t maxFiles,

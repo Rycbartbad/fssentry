@@ -27,6 +27,8 @@ struct ServiceStatus {
     int maxVersions = 50;
     int rebaseKeep = 10;
     std::vector<MonitoredProcessInfo> monitoredProcesses;
+    uint64_t memoryBytes = 0;
+    uint64_t repoSizeBytes = 0;
 };
 
 struct TrackedFileSummary {
@@ -100,6 +102,7 @@ public:
                               std::string& outErr) = 0;
     virtual bool DeleteBranch(const std::string& path, const std::string& branch) = 0;
     virtual bool DeleteTrackedFile(const std::string& path) = 0;
+    virtual bool DeleteTrackedFolder(const std::string& /*dirPath*/, size_t& /*outDeletedCount*/) { return false; }
     virtual CaptureResult CaptureSnapshot(const std::string& /*path*/,
                                           bool /*recursive*/,
                                           size_t /*maxFiles*/,
@@ -145,6 +148,7 @@ private:
     RpcResponse HandleBranchSwitch(const RpcRequest& req);
     RpcResponse HandleBranchDelete(const RpcRequest& req);
     RpcResponse HandleFileDelete(const RpcRequest& req);
+    RpcResponse HandleFolderDelete(const RpcRequest& req);
     RpcResponse HandleSnapshotCapture(const RpcRequest& req);
     RpcResponse HandleTimelineList(const RpcRequest& req);
     RpcResponse HandleNoiseList(const RpcRequest& req);

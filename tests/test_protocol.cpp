@@ -108,6 +108,21 @@ public:
         return versions_.erase(path) > 0;
     }
 
+    bool DeleteTrackedFolder(const std::string& dirPath, size_t& outDeletedCount) override {
+        outDeletedCount = 0;
+        std::string prefix = dirPath;
+        if (!prefix.empty() && prefix.back() != '\\') prefix += '\\';
+        for (auto it = versions_.begin(); it != versions_.end(); ) {
+            if (it->first.rfind(prefix, 0) == 0) {
+                it = versions_.erase(it);
+                ++outDeletedCount;
+            } else {
+                ++it;
+            }
+        }
+        return outDeletedCount > 0;
+    }
+
     CaptureResult CaptureSnapshot(const std::string& path, bool, size_t, uint64_t) override {
         CaptureResult res;
         if (path == "D:\\app\\existing.txt") {
@@ -353,6 +368,13 @@ static void TestRpcAndSentryService() {
     );
     TEST_CHECK(tlResp.find("\"entries\":[") != std::string::npos);
     TEST_CHECK(tlResp.find("\"working_exists\":false") != std::string::npos);
+
+    // 9. folder.delete removes all tracked snapshots under folder
+    std::string delFolderResp = dispatcher.DispatchRaw(
+        R"({"jsonrpc":"2.0","id":"11","token":"secret-token-123","method":"folder.delete","params":{"path":"D:\\app"}})"
+    );
+    TEST_CHECK(delFolderResp.find("\"deleted\":true") != std::string::npos);
+    TEST_CHECK(delFolderResp.find("\"deleted_count\":1") != std::string::npos);
 
     bus.Unsubscribe(subId);
     TEST_CHECK(bus.SubscriberCount() == 0);

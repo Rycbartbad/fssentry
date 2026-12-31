@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
+#include <psapi.h>
 
 namespace fssentry {
 
@@ -43,6 +44,26 @@ ServiceStatus WinSentryBackend::GetStatus()
     st.monitoredPids.reserve(st.monitoredProcesses.size());
     for (const auto& p : st.monitoredProcesses) {
         st.monitoredPids.push_back(p.pid);
+    }
+
+    PROCESS_MEMORY_COUNTERS pmc = {};
+    pmc.cb = sizeof(pmc);
+    if (K32GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof(pmc))) {
+        st.memoryBytes = static_cast<uint64_t>(pmc.WorkingSetSize);
+    }
+
+    std::error_code ec;
+    std::wstring snapsDir = store_.SnapshotsPath();
+    if (std::filesystem::exists(snapsDir, ec) && !ec) {
+        auto opts = std::filesystem::directory_options::skip_permission_denied;
+        for (std::filesystem::recursive_directory_iterator it(snapsDir, opts, ec), end;
+             !ec && it != end; it.increment(ec)) {
+            std::error_code fec;
+            if (it->is_regular_file(fec) && !fec) {
+                uint64_t sz = it->file_size(fec);
+                if (!fec) st.repoSizeBytes += sz;
+            }
+        }
     }
     return st;
 }
@@ -347,6 +368,31 @@ bool WinSentryBackend::DeleteTrackedFile(const std::string& path)
     if (!store_.DeleteTrackedFile(wpath)) return false;
     verTracker_.SetState(wpath, 0, "");
     return true;
+}
+
+bool WinSentryBackend::DeleteTrackedFolder(const std::string& dirPath, size_t& outDeletedCount)
+{
+    outDeletedCount = 0;
+    std::wstring normDir = NormalizePathKey(ToWide(dirPath));
+    while (normDir.size() > 3 && normDir.back() == L'\\') {
+        normDir.pop_back();
+    }
+    if (normDir.empty()) return false;
+
+    std::wstring prefix = normDir;
+    if (prefix.back() != L'\\') prefix += L'\\';
+
+    auto allPaths = store_.ListTrackedPaths();
+    for (const auto& wpath : allPaths) {
+        std::wstring np = NormalizePathKey(wpath);
+        if (np == normDir || np.rfind(prefix, 0) == 0) {
+            if (store_.DeleteTrackedFile(wpath)) {
+                verTracker_.SetState(wpath, 0, "");
+                ++outDeletedCount;
+            }
+        }
+    }
+    return outDeletedCount > 0;
 }
 
 CaptureResult WinSentryBackend::CaptureSnapshot(const std::string& path,

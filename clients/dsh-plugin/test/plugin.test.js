@@ -483,9 +483,9 @@ test('DSH browser client bundle (./client) registers left sidebar.panellist + fu
   assert.equal(registeredSlots.length, 4);
   assert.equal(registeredSlots[0].meta.key, 'fssentry');
   assert.equal(registeredSlots[1].meta.id, 'fssentry');
-  assert.equal(registeredSlots[1].meta.label(), '文件快照');
+  assert.equal(registeredSlots[1].meta.label(), '变更历史');
   assert.equal(registeredSlots[2].meta.key, 'dsh-plugin-fssentry');
-  assert.equal(registeredSlots[3].meta.label(), '文件快照');
+  assert.equal(registeredSlots[3].meta.label(), '变更历史');
 
   // 校验左侧导航图标为纯 SVG
   const iconEl = registeredSlots[1].component({ size: 16 });
@@ -514,7 +514,7 @@ test('DSH browser client bundle (./client) registers left sidebar.panellist + fu
     assert.equal(nodes.filter((n) => typeof n === 'object' && n.type === 'iframe').length, 0);
     const strings = nodes.filter((n) => typeof n === 'string');
     assert.ok(strings.includes('快照'));
-    assert.ok(strings.includes('噪声治理'));
+    assert.ok(strings.includes('过滤'));
     assert.ok(strings.includes('进程与事件'));
     assert.ok(strings.includes('工作区概览'));
     assert.ok(strings.includes('修改'));
@@ -524,7 +524,7 @@ test('DSH browser client bundle (./client) registers left sidebar.panellist + fu
   const cfgEl = registeredSlots[2].component();
   const cfgNodes = collectNodes(cfgEl);
   const openBtn = cfgNodes.find(
-    (n) => typeof n === 'object' && n.type === 'button' && n.children?.includes('打开全屏快照控制台'),
+    (n) => typeof n === 'object' && n.type === 'button' && n.children?.includes('打开变更历史'),
   );
   assert.ok(openBtn, 'Plugin config card should provide a 1-click button to open the full-screen panel');
   openBtn.props.onClick();

@@ -312,6 +312,10 @@ export class FssentryPipeClient {
     return this.call('file.delete', { path: filePath });
   }
 
+  deleteTrackedFolder(dirPath) {
+    return this.call('folder.delete', { path: dirPath });
+  }
+
   captureSnapshot(filePath, options = {}) {
     const params = {
       path: filePath,
