@@ -520,11 +520,11 @@ test('DSH browser client bundle (./client) registers left sidebar.panellist + fu
     assert.ok(strings.includes('修改'));
   }
 
-  // 验证插件配置页为轻量摘要卡片，且点击「打开全屏快照控制台 →」能调用 layout.selectPanel('fssentry')
+  // 验证插件配置页为轻量摘要卡片，且点击「打开全屏快照控制台」能调用 layout.selectPanel('fssentry')
   const cfgEl = registeredSlots[2].component();
   const cfgNodes = collectNodes(cfgEl);
   const openBtn = cfgNodes.find(
-    (n) => typeof n === 'object' && n.type === 'button' && n.children?.includes('打开全屏快照控制台 →'),
+    (n) => typeof n === 'object' && n.type === 'button' && n.children?.includes('打开全屏快照控制台'),
   );
   assert.ok(openBtn, 'Plugin config card should provide a 1-click button to open the full-screen panel');
   openBtn.props.onClick();

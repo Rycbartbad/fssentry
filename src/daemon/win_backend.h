@@ -54,6 +54,7 @@ public:
                                   bool recursive,
                                   size_t maxFiles,
                                   uint64_t maxFileBytes) override;
+    std::vector<TimelineEntry> ListTimeline(size_t limit) override;
 
     std::vector<NoiseCandidate> ListNoiseCandidates() override;
     bool AcceptNoiseCandidate(const std::string& id,

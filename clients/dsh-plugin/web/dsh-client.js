@@ -162,6 +162,57 @@ window.__ModuleLoader__.load({
 
       ".fss-empty{padding:48px 24px;text-align:center;color:var(--md-on-surface-variant);font-family:inherit;font-size:13px;}",
 
+      /* Clean Flat Segmented Switch inside Left Rail */
+      ".fss-seg{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:3px;border-radius:9px;background:var(--md-surface-container);}",
+      ".fss-seg-btn{border:none;background:transparent;color:var(--md-on-surface-variant);height:26px;border-radius:7px;font:inherit;font-size:12px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px;transition:background .14s var(--md-ease),color .14s var(--md-ease);}",
+      ".fss-seg-btn:hover{color:var(--md-on-surface);}",
+      ".fss-seg-btn.active{background:var(--md-surface);color:var(--md-primary);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,0.06);}",
+
+      /* Binary File Inspector (Calm Flat MD3) */
+      ".fss-bin-wrap{max-width:620px;margin:20px auto;padding:24px 26px;border:1px solid var(--md-hairline);border-radius:14px;background:var(--md-surface-low);font-family:'Roboto','Segoe UI','PingFang SC','Microsoft YaHei',system-ui,sans-serif;}",
+      ".fss-bin-head{display:flex;align-items:center;gap:16px;padding-bottom:18px;border-bottom:1px solid var(--md-hairline);}",
+      ".fss-bin-ico{width:46px;height:46px;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;flex-shrink:0;background:var(--md-secondary-container);color:var(--md-on-secondary-container);}",
+      ".fss-bin-ico.deleted{background:var(--md-red-bg);color:var(--md-red);}",
+      ".fss-bin-ext{font-size:9.5px;font-weight:700;letter-spacing:.04em;margin-top:1px;}",
+      ".fss-bin-title{font-size:15px;font-weight:600;color:var(--md-on-surface);word-break:break-word;line-height:1.35;}",
+      ".fss-bin-status{display:inline-flex;align-items:center;gap:6px;margin-top:5px;font-size:12px;font-weight:500;}",
+      ".fss-bin-status.deleted{color:var(--md-red);}",
+      ".fss-bin-status.ok{color:var(--md-green);}",
+      ".fss-bin-props{display:flex;flex-direction:column;margin:6px 0 18px;}",
+      ".fss-bin-prop{display:grid;grid-template-columns:80px minmax(0,1fr);gap:12px;padding:9px 0;border-bottom:1px solid var(--md-hairline);font-size:12.5px;align-items:baseline;}",
+      ".fss-bin-k{color:var(--md-on-surface-variant);}",
+      ".fss-bin-v{color:var(--md-on-surface);word-break:break-all;}",
+      ".fss-del-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 14px;border-radius:10px;background:var(--md-red-bg);color:var(--md-red);margin-bottom:14px;font-family:'Roboto','Segoe UI','PingFang SC','Microsoft YaHei',system-ui,sans-serif;font-size:12.5px;font-weight:500;}",
+
+      /* Timeline Rail & Main Stage */
+      ".fss-tl-rail-item{position:relative;display:flex;align-items:center;gap:10px;padding:7px 10px 7px 22px;border-radius:8px;cursor:pointer;min-width:0;transition:background .12s;}",
+      ".fss-tl-rail-item:hover{background:var(--md-surface-container);}",
+      ".fss-tl-rail-item.active{background:var(--md-secondary-container);color:var(--md-on-secondary-container);}",
+      ".fss-tl-rail-item::before{content:'';position:absolute;left:11px;top:0;bottom:0;width:1.5px;background:var(--md-hairline);}",
+      ".fss-tl-rail-dot{position:absolute;left:8px;width:7.5px;height:7.5px;border-radius:50%;background:var(--md-primary);box-shadow:0 0 0 2px var(--md-surface-low);}",
+      ".fss-tl-rail-dot.add{background:var(--md-green);}",
+      ".fss-tl-rail-dot.del{background:var(--md-red);}",
+      ".fss-tl-stage{flex:1;min-height:0;overflow-y:auto;width:100%;max-width:980px;margin:0 auto;padding:28px 40px 44px;}",
+      ".fss-tl-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px;flex-wrap:wrap;}",
+      ".fss-tl-chart{border:1px solid var(--md-hairline);border-radius:12px;background:var(--md-surface-low);padding:14px 18px 10px;margin-bottom:24px;}",
+      ".fss-tl-chart-foot{display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--md-on-surface-variant);margin-top:6px;font-variant-numeric:tabular-nums;}",
+      ".fss-tl-day{font-size:12px;font-weight:600;color:var(--md-on-surface-variant);margin:20px 0 10px;letter-spacing:.02em;}",
+      ".fss-tl-batch{display:grid;grid-template-columns:56px 20px minmax(0,1fr);gap:8px;align-items:stretch;}",
+      ".fss-tl-clock{font-size:12px;color:var(--md-on-surface-variant);font-variant-numeric:tabular-nums;padding-top:7px;text-align:right;}",
+      ".fss-tl-axis{position:relative;display:flex;justify-content:center;}",
+      ".fss-tl-axis::before{content:'';position:absolute;top:0;bottom:0;width:1.5px;background:var(--md-hairline);}",
+      ".fss-tl-node{position:relative;z-index:1;width:9px;height:9px;border-radius:50%;margin-top:10px;background:var(--md-primary);box-shadow:0 0 0 3px var(--md-surface);}",
+      ".fss-tl-node.add{background:var(--md-green);}",
+      ".fss-tl-node.del{background:var(--md-red);}",
+      ".fss-tl-body{padding-bottom:18px;min-width:0;}",
+      ".fss-tl-batch-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 8px 6px;font-size:12px;color:var(--md-on-surface-variant);}",
+      ".fss-tl-row{display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:8px;cursor:pointer;transition:background .12s;min-width:0;}",
+      ".fss-tl-row:hover{background:var(--md-surface-low);}",
+      ".fss-tl-kind{width:34px;font-size:12px;font-weight:600;flex-shrink:0;}",
+      ".fss-tl-kind.add{color:var(--md-green);}",
+      ".fss-tl-kind.mod{color:var(--md-primary);}",
+      ".fss-tl-kind.del{color:var(--md-red);}",
+
       /* Plugin Config Summary (Clean Flat) */
       ".fss-cfg{border:1px solid var(--md-hairline);border-radius:14px;padding:16px 18px;background:var(--md-surface-low);display:flex;flex-direction:column;gap:14px;}"
     ].join("\n");
@@ -192,6 +243,66 @@ window.__ModuleLoader__.load({
       if (n < 1024) return n + " B";
       if (n < 1048576) return (n / 1024).toFixed(1) + " KB";
       return (n / 1048576).toFixed(2) + " MB";
+    }
+
+    function toMs(ts) {
+      var n = Number(ts || 0);
+      if (!n) return 0;
+      return n > 1e16 ? Math.floor(n / 10000 - 11644473600000) : n;
+    }
+
+    function formatDayLabel(ms) {
+      var d = new Date(ms);
+      if (isNaN(d.getTime())) return "未知日期";
+      var now = new Date();
+      var today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+      var target = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+      var diffDays = Math.round((today - target) / 86400000);
+      if (diffDays === 0) return "今天";
+      if (diffDays === 1) return "昨天";
+      return d.getFullYear() + "/" + String(d.getMonth() + 1).padStart(2, "0") + "/" + String(d.getDate()).padStart(2, "0");
+    }
+
+    function formatShortClock(ms) {
+      var d = new Date(ms);
+      if (isNaN(d.getTime())) return "--:--";
+      return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+    }
+
+    function describeFileFormat(filePath) {
+      var name = splitPath(filePath).name;
+      var dot = name.lastIndexOf(".");
+      var ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
+      var badge = ext ? ext.slice(0, 4).toUpperCase() : "BIN";
+      var map = {
+        pdf: "PDF 文档",
+        zip: "ZIP 压缩包",
+        "7z": "7Z 压缩包",
+        rar: "RAR 压缩包",
+        gz: "GZIP 压缩包",
+        tar: "TAR 归档",
+        png: "PNG 图片",
+        jpg: "JPEG 图片",
+        jpeg: "JPEG 图片",
+        webp: "WebP 图片",
+        gif: "GIF 动图",
+        bmp: "BMP 图片",
+        ico: "图标文件",
+        doc: "Word 文档",
+        docx: "Word 文档",
+        xls: "Excel 表格",
+        xlsx: "Excel 表格",
+        ppt: "PowerPoint 演示",
+        pptx: "PowerPoint 演示",
+        mp4: "MP4 视频",
+        mp3: "MP3 音频",
+        wav: "WAV 音频",
+        exe: "可执行程序",
+        dll: "动态链接库",
+        sqlite: "SQLite 数据库",
+        db: "数据库文件"
+      };
+      return { badge: badge, label: map[ext] || (ext ? ext.toUpperCase() + " 二进制文件" : "二进制文件") };
     }
 
     function formatTime(ts) {
@@ -336,6 +447,51 @@ window.__ModuleLoader__.load({
       );
     }
 
+    function IconArrowLeft() {
+      return h(
+        "svg",
+        { width: 14, height: 14, viewBox: "0 0 20 20", fill: "none", stroke: "currentColor", strokeWidth: "1.85", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" },
+        h("path", { d: "M15.5 10H4.8" }),
+        h("path", { d: "m9.2 5.5-4.5 4.5 4.5 4.5" })
+      );
+    }
+
+    function IconArrowRight() {
+      return h(
+        "svg",
+        { width: 14, height: 14, viewBox: "0 0 20 20", fill: "none", stroke: "currentColor", strokeWidth: "1.85", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" },
+        h("path", { d: "M4.5 10h10.7" }),
+        h("path", { d: "m10.8 5.5 4.5 4.5-4.5 4.5" })
+      );
+    }
+
+    function IconRestore() {
+      return h(
+        "svg",
+        { width: 14, height: 14, viewBox: "0 0 20 20", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" },
+        h("path", { d: "M4.5 9.5A5.8 5.8 0 1 1 6 13.8" }),
+        h("path", { d: "M4.5 5.2v4.3h4.3" })
+      );
+    }
+
+    function IconFileGlyph() {
+      return h(
+        "svg",
+        { width: 18, height: 18, viewBox: "0 0 20 20", fill: "none", stroke: "currentColor", strokeWidth: "1.65", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" },
+        h("path", { d: "M5 3.2h6.3l3.7 3.7v9.9a1.4 1.4 0 0 1-1.4 1.4H5a1.4 1.4 0 0 1-1.4-1.4V4.6A1.4 1.4 0 0 1 5 3.2Z" }),
+        h("path", { d: "M11.2 3.4V7h3.6" })
+      );
+    }
+
+    function IconDeleted() {
+      return h(
+        "svg",
+        { width: 15, height: 15, viewBox: "0 0 20 20", fill: "none", stroke: "currentColor", strokeWidth: "1.75", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" },
+        h("circle", { cx: "10", cy: "10", r: "7.2" }),
+        h("path", { d: "m7.4 7.4 5.2 5.2m0-5.2-5.2 5.2" })
+      );
+    }
+
     function IconHistory(props) {
       var size = (props && props.size) || 16;
       return h(
@@ -418,7 +574,8 @@ window.__ModuleLoader__.load({
                           catch (err) { setMsg({ kind: "err", text: "跳转失败: " + err.message }); }
                         }
                       },
-                      "打开全屏快照控制台 →"
+                      "打开全屏快照控制台",
+                      IconArrowRight()
                     )
                   : null,
                 h(
@@ -509,6 +666,17 @@ window.__ModuleLoader__.load({
 
         var filterSt = React.useState("");
         var fileFilter = filterSt[0], setFileFilter = filterSt[1];
+
+        var snapViewSt = React.useState("tree");
+        var snapView = snapViewSt[0], setSnapView = snapViewSt[1];
+        var timelineSt = React.useState([]);
+        var timelineEntries = timelineSt[0], setTimelineEntries = timelineSt[1];
+        var tlKindSt = React.useState("all");
+        var tlKindFilter = tlKindSt[0], setTlKindFilter = tlKindSt[1];
+        var tlBucketSt = React.useState(-1);
+        var tlBucketIdx = tlBucketSt[0], setTlBucketIdx = tlBucketSt[1];
+        var selBatchSt = React.useState("");
+        var selectedBatchId = selBatchSt[0], setSelectedBatchId = selBatchSt[1];
 
         // 默认隐藏系统/缓存噪声文件，不分散注意力
         var showSysSt = React.useState(false);
@@ -606,13 +774,19 @@ window.__ModuleLoader__.load({
             .catch(function () {});
         }, []);
 
+        var loadTimeline = React.useCallback(function () {
+          return apiGet("/api/timeline?limit=500")
+            .then(function (res) { setTimelineEntries(res.entries || []); })
+            .catch(function () {});
+        }, []);
+
         var loadNoise = React.useCallback(function () {
           return apiGet("/api/noise")
             .then(function (res) { setNoiseList(res.candidates || []); })
             .catch(function () {});
         }, []);
 
-        var openFile = React.useCallback(function (filePath, branch) {
+        var openFile = React.useCallback(function (filePath, branch, targetVersion) {
           var br = branch || "";
           setSelectedFile(filePath);
           setSelectedBranch(br);
@@ -631,8 +805,11 @@ window.__ModuleLoader__.load({
               if (!br) setBranches(res.branches || []);
               if (vs.length > 0) {
                 var latest = vs[vs.length - 1].version;
-                var prev = vs.length >= 2 ? vs[vs.length - 2].version : latest;
-                setSelectedVersion(latest);
+                var picked = typeof targetVersion === "number" ? targetVersion : latest;
+                var prev = typeof targetVersion === "number"
+                  ? targetVersion
+                  : (vs.length >= 2 ? vs[vs.length - 2].version : latest);
+                setSelectedVersion(picked);
                 setDiffFrom(prev);
                 setDiffTo("working");
               } else {
@@ -648,6 +825,7 @@ window.__ModuleLoader__.load({
           ensureNativeStyles();
           loadStatus();
           loadFiles();
+          loadTimeline();
           loadNoise();
 
           var es = null;
@@ -662,7 +840,10 @@ window.__ModuleLoader__.load({
                   var next = [ev].concat(prev);
                   return next.length > 200 ? next.slice(0, 200) : next;
                 });
-                if (ev.type === "snapshot.created" || ev.type === "branch.changed") loadFiles();
+                if (ev.type === "snapshot.created" || ev.type === "branch.changed") {
+                  loadFiles();
+                  loadTimeline();
+                }
                 else if (ev.type === "noise.suggested" || ev.type === "noise.auto_muted") loadNoise();
                 else if (ev.type === "process.changed") loadStatus();
               } catch (_e) {}
@@ -673,7 +854,7 @@ window.__ModuleLoader__.load({
             clearInterval(timer);
             if (es) es.close();
           };
-        }, [loadStatus, loadFiles, loadNoise]);
+        }, [loadStatus, loadFiles, loadTimeline, loadNoise]);
 
         React.useEffect(function () {
           if (!selectedFile || selectedVersion === null) return;
@@ -1005,6 +1186,7 @@ window.__ModuleLoader__.load({
                 onClick: function () {
                   loadStatus();
                   loadFiles();
+                  loadTimeline();
                   loadNoise();
                   if (selectedFile) openFile(selectedFile, selectedBranch);
                 }
@@ -1045,22 +1227,114 @@ window.__ModuleLoader__.load({
             )
           : null;
 
-        /* ── Diff / 原文渲染 ──────────────────────────────────── */
+        var triggerRestoreSelected = function () {
+          if (selectedVersion === null || selectedBranch) return;
+          setPendingConfirm({
+            message: "确认恢复到 v" + selectedVersion + "？",
+            onConfirm: function () {
+              apiPost("/api/restore", { path: selectedFile, version: selectedVersion })
+                .then(function (r) {
+                  flash(r.created_branch ? "已恢复到 v" + r.version + "，原后续版本已备份至 " + r.created_branch : "已恢复到 v" + r.version, "ok");
+                  openFile(selectedFile, "");
+                  loadFiles();
+                  loadTimeline();
+                })
+                .catch(function (e) { flash("恢复失败: " + e.message, "err"); });
+            }
+          });
+        };
+
+        var renderBinaryInspector = function (isDeleted, sizeOverride) {
+          var fmt = describeFileFormat(selectedFile);
+          var sp = splitPath(selectedFile);
+          var activeVerObj = null;
+          for (var vi = 0; vi < versions.length; vi++) {
+            if (versions[vi].version === selectedVersion) { activeVerObj = versions[vi]; break; }
+          }
+          var sizeBytes = sizeOverride !== undefined && sizeOverride !== null
+            ? sizeOverride
+            : (activeVerObj ? activeVerObj.file_size : 0);
+          return h(
+            "div",
+            { className: "fss-bin-wrap" },
+            h(
+              "div",
+              { className: "fss-bin-head" },
+              h(
+                "div",
+                { className: "fss-bin-ico" + (isDeleted ? " deleted" : "") },
+                IconFileGlyph(),
+                h("span", { className: "fss-bin-ext" }, fmt.badge)
+              ),
+              h(
+                "div",
+                { style: { flex: 1, minWidth: 0 } },
+                h("div", { className: "fss-bin-title" }, sp.name),
+                h(
+                  "div",
+                  { className: "fss-bin-status " + (isDeleted ? "deleted" : "ok") },
+                  h("span", { className: "fss-dot" }),
+                  isDeleted ? "磁盘已删除" : "磁盘正常"
+                )
+              )
+            ),
+            h(
+              "div",
+              { className: "fss-bin-props" },
+              h("div", { className: "fss-bin-prop" }, h("span", { className: "fss-bin-k" }, "格式"), h("span", { className: "fss-bin-v" }, fmt.label)),
+              h("div", { className: "fss-bin-prop" }, h("span", { className: "fss-bin-k" }, "版本"), h("span", { className: "fss-bin-v fss-mono" }, "v" + (selectedVersion !== null ? selectedVersion : 0))),
+              h("div", { className: "fss-bin-prop" }, h("span", { className: "fss-bin-k" }, "大小"), h("span", { className: "fss-bin-v fss-mono" }, formatBytes(sizeBytes))),
+              h("div", { className: "fss-bin-prop" }, h("span", { className: "fss-bin-k" }, "快照时间"), h("span", { className: "fss-bin-v fss-mono" }, activeVerObj ? formatTime(activeVerObj.timestamp) : "—")),
+              h("div", { className: "fss-bin-prop", style: { borderBottom: "none" } }, h("span", { className: "fss-bin-k" }, "路径"), h("span", { className: "fss-bin-v fss-mono" }, selectedFile))
+            ),
+            h(
+              "div",
+              { className: "fss-actions" },
+              h(
+                "button",
+                {
+                  type: "button",
+                  className: "fss-btn filled",
+                  disabled: selectedVersion === null || Boolean(selectedBranch),
+                  onClick: triggerRestoreSelected
+                },
+                IconRestore(),
+                isDeleted ? "恢复到磁盘" : "恢复到 v" + (selectedVersion !== null ? selectedVersion : 0)
+              ),
+              h(
+                "button",
+                {
+                  type: "button",
+                  className: "fss-btn outlined",
+                  onClick: function () {
+                    if (globalThis.navigator && globalThis.navigator.clipboard) {
+                      globalThis.navigator.clipboard.writeText(selectedFile).then(function () { flash("已复制路径", "ok"); }).catch(function () {});
+                    }
+                  }
+                },
+                "复制路径"
+              )
+            )
+          );
+        };
+
+        /* ── Diff / 原文 / 二进制详情渲染 ────────────────────── */
         var renderViewerContent = function () {
           if (viewer.loading) return h("div", { className: "fss-empty" }, "加载中…");
           if (viewer.error) return h("div", { className: "fss-empty" }, "加载失败: " + viewer.error);
 
           if (viewMode === "diff" && viewer.diff) {
+            if (viewer.diff.is_binary) {
+              return renderBinaryInspector(Boolean(viewer.diff.working_deleted), null);
+            }
             var deletedBanner = viewer.diff.working_deleted
               ? h(
                   "div",
-                  { className: "fss-strip warn", style: { borderRadius: 6, marginBottom: 12, border: "1px solid rgba(180,83,9,0.2)" } },
-                  h("span", null, "原文件已从磁盘删除")
+                  { className: "fss-del-bar" },
+                  h("span", { style: { display: "inline-flex", alignItems: "center", gap: 7 } }, IconDeleted(), "原文件已从磁盘删除"),
+                  h("button", { type: "button", className: "fss-btn sm danger", onClick: triggerRestoreSelected }, IconRestore(), "恢复")
                 )
               : null;
-            if (viewer.diff.is_binary) {
-              return h("div", null, deletedBanner, h("div", { className: "fss-empty" }, "二进制文件"));
-            }
             if (!viewer.diff.hunks || viewer.diff.hunks.length === 0) {
               return h("div", null, deletedBanner, h("div", { className: "fss-empty" }, viewer.diff.working_deleted ? "空文件" : "无差异"));
             }
@@ -1103,16 +1377,17 @@ window.__ModuleLoader__.load({
           }
 
           if (viewer.show) {
+            if (viewer.show.is_binary) {
+              return renderBinaryInspector(Boolean(viewer.show.working_deleted), viewer.show.size);
+            }
             var showDeletedBanner = viewer.show.working_deleted
               ? h(
                   "div",
-                  { className: "fss-strip warn", style: { borderRadius: 6, marginBottom: 12, border: "1px solid rgba(180,83,9,0.2)" } },
-                  h("span", null, "原文件已从磁盘删除")
+                  { className: "fss-del-bar" },
+                  h("span", { style: { display: "inline-flex", alignItems: "center", gap: 7 } }, IconDeleted(), "原文件已从磁盘删除"),
+                  h("button", { type: "button", className: "fss-btn sm danger", onClick: triggerRestoreSelected }, IconRestore(), "恢复")
                 )
               : null;
-            if (viewer.show.is_binary) {
-              return h("div", null, showDeletedBanner, h("div", { className: "fss-empty" }, "二进制文件 · " + formatBytes(viewer.show.size)));
-            }
             return h("div", null, showDeletedBanner, h("pre", { className: "fss-pre" }, viewer.show.content || ""));
           }
           return null;
@@ -1229,7 +1504,8 @@ window.__ModuleLoader__.load({
                   className: "fss-btn sm",
                   onClick: function () { setSelectedFile(""); setVersions([]); setBranches([]); setSelectedVersion(null); }
                 },
-                "← 概览"
+                IconArrowLeft(),
+                snapView === "timeline" ? "时间线" : "概览"
               ),
               h(
                 "div",
@@ -1302,7 +1578,7 @@ window.__ModuleLoader__.load({
                       },
                       versions.map(function (v) { return h("option", { key: v.version, value: String(v.version) }, "v" + v.version); })
                     ),
-                    h("span", { key: "arr", style: { opacity: 0.5 } }, "→"),
+                    h("span", { key: "arr", style: { display: "inline-flex", alignItems: "center", color: "var(--md-on-surface-variant)", opacity: 0.7 } }, IconArrowRight()),
                     h(
                       "select",
                       {
@@ -1335,21 +1611,9 @@ window.__ModuleLoader__.load({
                   type: "button",
                   className: "fss-btn sm filled",
                   disabled: selectedVersion === null || Boolean(selectedBranch),
-                  onClick: function () {
-                    setPendingConfirm({
-                      message: "确认恢复到 v" + selectedVersion + "？",
-                      onConfirm: function () {
-                        apiPost("/api/restore", { path: selectedFile, version: selectedVersion })
-                          .then(function (r) {
-                            flash(r.created_branch ? "已恢复到 v" + r.version + "，原后续版本已备份至 " + r.created_branch : "已恢复到 v" + r.version, "ok");
-                            openFile(selectedFile, "");
-                            loadFiles();
-                          })
-                          .catch(function (e) { flash("恢复失败: " + e.message, "err"); });
-                      }
-                    });
-                  }
+                  onClick: triggerRestoreSelected
                 },
+                IconRestore(),
                 "恢复到 v" + (selectedVersion !== null ? selectedVersion : "")
               ),
               h(
@@ -1468,6 +1732,318 @@ window.__ModuleLoader__.load({
           )
         );
 
+        /* ── 时间线聚合模型（按日期 + 60秒批次聚类 + 24 柱 SVG 活动密度条） ── */
+        var timelineModel = React.useMemo(function () {
+          var kw = fileFilter.trim().toLowerCase();
+          var base = [];
+          // 找出每个文件的最新版本，只有磁盘已删文件的最新版本标记为 del（已删）
+          var latestByPath = {};
+          for (var i = 0; i < timelineEntries.length; i++) {
+            var e0 = timelineEntries[i];
+            var pk = String(e0.path || "").toLowerCase();
+            if (latestByPath[pk] === undefined || Number(e0.version) > latestByPath[pk]) {
+              latestByPath[pk] = Number(e0.version);
+            }
+          }
+          for (var j = 0; j < timelineEntries.length; j++) {
+            var e = timelineEntries[j];
+            if (!showSystemFiles && !kw && isSystemOrCachePath(e.path)) continue;
+            if (kw && String(e.path || "").toLowerCase().indexOf(kw) < 0) continue;
+            var ms = toMs(e.timestamp);
+            var pk2 = String(e.path || "").toLowerCase();
+            var isLatest = Number(e.version) === latestByPath[pk2];
+            var kind = (!e.working_exists && isLatest) ? "del" : (Number(e.version) === 0 ? "add" : "mod");
+            if (tlKindFilter !== "all" && kind !== tlKindFilter) continue;
+            var sp = splitPath(e.path);
+            base.push({
+              id: e.path + "@" + e.version,
+              path: e.path,
+              name: sp.name,
+              shortDir: (sp.dir || "").replace(/^[A-Za-z]:\\Users\\[^\\]+\\/i, "~\\"),
+              version: Number(e.version || 0),
+              timestamp: e.timestamp,
+              ms: ms,
+              file_size: Number(e.file_size || 0),
+              working_exists: Boolean(e.working_exists),
+              kind: kind
+            });
+          }
+
+          // 构建最多 24 柱活动密度条（跨度不足 10 分钟时自动扩展为以最新变更结尾的 1 小时窗口，避免横轴刻度重复）
+          var buckets = [];
+          var minMs = 0, maxMs = 0;
+          if (base.length > 0) {
+            maxMs = base[0].ms;
+            minMs = base[base.length - 1].ms;
+            if (maxMs - minMs < 600000) {
+              minMs = maxMs - 3600000;
+            }
+            var span = Math.max(maxMs - minMs, 60000);
+            var numBuckets = 24;
+            for (var b = 0; b < numBuckets; b++) {
+              buckets.push({ idx: b, count: 0, add: 0, mod: 0, del: 0, startMs: minMs + (span * b) / numBuckets, endMs: minMs + (span * (b + 1)) / numBuckets });
+            }
+            for (var bi = 0; bi < base.length; bi++) {
+              var ratio = (base[bi].ms - minMs) / span;
+              var slot = Math.min(numBuckets - 1, Math.max(0, Math.floor(ratio * numBuckets)));
+              buckets[slot].count++;
+              buckets[slot][base[bi].kind]++;
+            }
+          }
+
+          var filtered = base;
+          if (tlBucketIdx >= 0 && tlBucketIdx < buckets.length) {
+            var activeB = buckets[tlBucketIdx];
+            filtered = base.filter(function (it) {
+              return it.ms >= activeB.startMs && it.ms <= activeB.endMs + 1;
+            });
+          }
+
+          // 按 60 秒窗口聚类为批次，并按日期分组
+          var days = [];
+          var dayMap = {};
+          var allBatches = [];
+          for (var k = 0; k < filtered.length; k++) {
+            var item = filtered[k];
+            var dayLbl = formatDayLabel(item.ms);
+            if (!dayMap[dayLbl]) {
+              dayMap[dayLbl] = { label: dayLbl, batches: [] };
+              days.push(dayMap[dayLbl]);
+            }
+            var dayBatches = dayMap[dayLbl].batches;
+            var prevBatch = dayBatches.length > 0 ? dayBatches[dayBatches.length - 1] : null;
+            if (prevBatch && Math.abs(prevBatch.ms - item.ms) <= 60000) {
+              prevBatch.items.push(item);
+              if (item.kind === "del") prevBatch.tone = "del";
+              else if (prevBatch.tone !== "del" && item.kind === "mod") prevBatch.tone = "mod";
+            } else {
+              var nb = {
+                id: dayLbl + "_" + item.ms + "_" + allBatches.length,
+                dayLabel: dayLbl,
+                ms: item.ms,
+                clock: formatShortClock(item.ms),
+                tone: item.kind,
+                items: [item]
+              };
+              dayBatches.push(nb);
+              allBatches.push(nb);
+            }
+          }
+
+          var maxBucketCount = 1;
+          for (var mb = 0; mb < buckets.length; mb++) {
+            if (buckets[mb].count > maxBucketCount) maxBucketCount = buckets[mb].count;
+          }
+
+          return {
+            total: base.length,
+            days: days,
+            batches: allBatches,
+            buckets: buckets,
+            maxBucketCount: maxBucketCount,
+            minMs: minMs,
+            maxMs: maxMs
+          };
+        }, [timelineEntries, fileFilter, showSystemFiles, tlKindFilter, tlBucketIdx]);
+
+        var restoreBatch = function (batch) {
+          if (!batch || !batch.items || batch.items.length === 0) return;
+          // 同一文件在同批次内取目标版本（避免重复恢复）
+          var dedup = [];
+          var seen = {};
+          for (var i = 0; i < batch.items.length; i++) {
+            var it = batch.items[i];
+            var key = it.path.toLowerCase();
+            if (!seen[key]) {
+              seen[key] = true;
+              dedup.push(it);
+            }
+          }
+          setPendingConfirm({
+            message: "确认恢复该批次全部 " + dedup.length + " 个文件？",
+            onConfirm: function () {
+              Promise.all(
+                dedup.map(function (it) {
+                  return apiPost("/api/restore", { path: it.path, version: it.version }).catch(function () {});
+                })
+              ).then(function () {
+                flash("已恢复 " + dedup.length + " 个文件", "ok");
+                loadFiles();
+                loadTimeline();
+              });
+            }
+          });
+        };
+
+        var tlKindTabs = [
+          { id: "all", label: "全部" },
+          { id: "add", label: "新增" },
+          { id: "mod", label: "修改" },
+          { id: "del", label: "已删" }
+        ];
+
+        var visibleTimelineDays = React.useMemo(function () {
+          if (!selectedBatchId) return timelineModel.days;
+          var out = [];
+          for (var i = 0; i < timelineModel.days.length; i++) {
+            var d = timelineModel.days[i];
+            var hits = d.batches.filter(function (b) { return b.id === selectedBatchId; });
+            if (hits.length > 0) out.push({ label: d.label, batches: hits });
+          }
+          return out.length > 0 ? out : timelineModel.days;
+        }, [timelineModel.days, selectedBatchId]);
+
+        var timelineStage = h(
+          "div",
+          { className: "fss-tl-stage" },
+          h(
+            "div",
+            { className: "fss-tl-top" },
+            h("h2", { className: "fss-ov-title", style: { margin: 0 } }, "变更时间线"),
+            h(
+              "div",
+              { className: "fss-actions" },
+              tlKindTabs.map(function (kt) {
+                return h(
+                  "button",
+                  {
+                    key: kt.id,
+                    type: "button",
+                    className: "fss-btn sm" + (tlKindFilter === kt.id ? " tonal" : ""),
+                    onClick: function () { setTlKindFilter(kt.id); setTlBucketIdx(-1); setSelectedBatchId(""); }
+                  },
+                  kt.label
+                );
+              }),
+              tlBucketIdx >= 0 || selectedBatchId
+                ? h(
+                    "button",
+                    {
+                      type: "button",
+                      className: "fss-btn sm outlined",
+                      onClick: function () { setTlBucketIdx(-1); setSelectedBatchId(""); }
+                    },
+                    "显示全部"
+                  )
+                : null
+            )
+          ),
+          timelineModel.buckets.length > 0
+            ? h(
+                "div",
+                { className: "fss-tl-chart" },
+                h(
+                  "svg",
+                  {
+                    viewBox: "0 0 720 62",
+                    width: "100%",
+                    height: 62,
+                    preserveAspectRatio: "none",
+                    style: { display: "block", overflow: "visible" }
+                  },
+                  h("line", { x1: 0, y1: 58, x2: 720, y2: 58, stroke: "var(--md-hairline)", strokeWidth: 1 }),
+                  timelineModel.buckets.map(function (bk, idx) {
+                    var x = idx * 30 + 5;
+                    var w = 20;
+                    var hBar = bk.count === 0 ? 3 : Math.max(8, Math.round((bk.count / timelineModel.maxBucketCount) * 50));
+                    var y = 58 - hBar;
+                    var fill = bk.count === 0
+                      ? "var(--md-hairline)"
+                      : (bk.del > 0 ? "var(--md-red)" : (bk.mod > 0 ? "var(--md-primary)" : "var(--md-green)"));
+                    var isSel = tlBucketIdx === idx;
+                    var opacity = tlBucketIdx >= 0 ? (isSel ? 1 : 0.28) : (bk.count === 0 ? 0.5 : 0.85);
+                    return h("rect", {
+                      key: idx,
+                      x: x,
+                      y: y,
+                      width: w,
+                      height: hBar,
+                      rx: 3,
+                      fill: fill,
+                      opacity: opacity,
+                      style: { cursor: bk.count > 0 ? "pointer" : "default", transition: "opacity .14s" },
+                      onClick: bk.count > 0
+                        ? function () { setSelectedBatchId(""); setTlBucketIdx(isSel ? -1 : idx); }
+                        : undefined
+                    });
+                  })
+                ),
+                h(
+                  "div",
+                  { className: "fss-tl-chart-foot" },
+                  h("span", null, formatShortClock(timelineModel.minMs)),
+                  h("span", null, formatShortClock(Math.floor((timelineModel.minMs + timelineModel.maxMs) / 2))),
+                  h("span", null, formatShortClock(timelineModel.maxMs))
+                )
+              )
+            : null,
+          visibleTimelineDays.length === 0
+            ? h("div", { className: "fss-empty" }, "暂无变更记录")
+            : visibleTimelineDays.map(function (day) {
+                return h(
+                  "div",
+                  { key: day.label },
+                  h("div", { className: "fss-tl-day" }, day.label),
+                  day.batches.map(function (batch) {
+                    var multi = batch.items.length > 1;
+                    return h(
+                      "div",
+                      { key: batch.id, className: "fss-tl-batch" },
+                      h("div", { className: "fss-tl-clock fss-mono" }, batch.clock),
+                      h(
+                        "div",
+                        { className: "fss-tl-axis" },
+                        h("span", { className: "fss-tl-node" + (batch.tone === "add" ? " add" : batch.tone === "del" ? " del" : "") })
+                      ),
+                      h(
+                        "div",
+                        { className: "fss-tl-body" },
+                        multi
+                          ? h(
+                              "div",
+                              { className: "fss-tl-batch-head" },
+                              h("span", { style: { fontWeight: 500, color: "var(--md-on-surface)" } }, batch.items.length + " 个文件"),
+                              h(
+                                "button",
+                                {
+                                  type: "button",
+                                  className: "fss-btn sm",
+                                  onClick: function () { restoreBatch(batch); }
+                                },
+                                IconRestore(),
+                                "恢复本批"
+                              )
+                            )
+                          : null,
+                        batch.items.map(function (it) {
+                          var kindTxt = it.kind === "del" ? "已删" : (it.kind === "add" ? "新增" : "修改");
+                          return h(
+                            "div",
+                            {
+                              key: it.id,
+                              className: "fss-tl-row",
+                              onClick: function () { openFile(it.path, "", it.version); }
+                            },
+                            h("span", { className: "fss-tl-kind " + it.kind }, kindTxt),
+                            h(
+                              "div",
+                              { style: { flex: 1, minWidth: 0 } },
+                              h("div", { style: { fontWeight: 500, fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, it.name),
+                              it.shortDir
+                                ? h("div", { className: "fss-mono", style: { fontSize: 11.5, color: "var(--md-on-surface-variant)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", marginTop: 1 } }, it.shortDir)
+                                : null
+                            ),
+                            h("span", { className: "fss-row-meta fss-mono" }, "v" + it.version),
+                            h("span", { className: "fss-row-meta fss-mono", style: { minWidth: 74, textAlign: "right", whiteSpace: "nowrap" } }, formatBytes(it.file_size))
+                          );
+                        })
+                      )
+                    );
+                  })
+                );
+              })
+        );
+
         var snapshotsPanel = h(
           "div",
           { className: "fss-body" },
@@ -1488,59 +2064,122 @@ window.__ModuleLoader__.load({
                   value: fileFilter,
                   onChange: function (e) { setFileFilter(e.target.value); }
                 })
+              ),
+              h(
+                "div",
+                { className: "fss-seg" },
+                h(
+                  "button",
+                  {
+                    type: "button",
+                    className: "fss-seg-btn" + (snapView === "tree" ? " active" : ""),
+                    onClick: function () { setSnapView("tree"); setSelectedBatchId(""); }
+                  },
+                  "目录"
+                ),
+                h(
+                  "button",
+                  {
+                    type: "button",
+                    className: "fss-seg-btn" + (snapView === "timeline" ? " active" : ""),
+                    onClick: function () { setSnapView("timeline"); loadTimeline(); }
+                  },
+                  "时间线"
+                )
               )
             ),
-            h(
-              "div",
-              { className: "fss-rail-scroll" },
-              h("div", { className: "fss-section-lbl" }, "工作目录"),
-              visibleGroups.length === 0
-                ? h("div", { className: "fss-empty", style: { padding: "24px 12px" } }, "暂无匹配目录")
-                : visibleGroups.map(function (g) {
-                    var open = Boolean(fileFilter.trim()) || Boolean(expandedDirs[g.key]);
-                    return h(
-                      "div",
-                      { key: g.key },
-                      h(
-                        "div",
-                        {
-                          className: "fss-row",
-                          title: g.dir,
-                          onClick: function () {
-                            setExpandedDirs(function (prev) {
-                              var next = Object.assign({}, prev);
-                              next[g.key] = !open;
-                              return next;
-                            });
-                          }
-                        },
-                        h("span", { className: "fss-chevron" + (open ? " open" : "") }, IconChevron()),
-                        h("span", { style: { color: "var(--md-primary)", display: "inline-flex", opacity: 0.85 } }, IconFolder()),
-                        h("span", { className: "fss-row-title" }, g.label),
-                        h("span", { className: "fss-row-meta" }, String(g.files.length))
-                      ),
-                      open
-                        ? h(
+            snapView === "tree"
+              ? h(
+                  "div",
+                  { className: "fss-rail-scroll" },
+                  h("div", { className: "fss-section-lbl" }, "工作目录"),
+                  visibleGroups.length === 0
+                    ? h("div", { className: "fss-empty", style: { padding: "24px 12px" } }, "暂无匹配目录")
+                    : visibleGroups.map(function (g) {
+                        var open = Boolean(fileFilter.trim()) || Boolean(expandedDirs[g.key]);
+                        return h(
+                          "div",
+                          { key: g.key },
+                          h(
                             "div",
-                            { className: "fss-children" },
-                            g.files.map(function (f) {
-                              return h(
+                            {
+                              className: "fss-row",
+                              title: g.dir,
+                              onClick: function () {
+                                setExpandedDirs(function (prev) {
+                                  var next = Object.assign({}, prev);
+                                  next[g.key] = !open;
+                                  return next;
+                                });
+                              }
+                            },
+                            h("span", { className: "fss-chevron" + (open ? " open" : "") }, IconChevron()),
+                            h("span", { style: { color: "var(--md-primary)", display: "inline-flex", opacity: 0.85 } }, IconFolder()),
+                            h("span", { className: "fss-row-title" }, g.label),
+                            h("span", { className: "fss-row-meta" }, String(g.files.length))
+                          ),
+                          open
+                            ? h(
                                 "div",
-                                {
-                                  key: f.path,
-                                  className: "fss-row" + (f.path === selectedFile ? " active" : ""),
-                                  title: f.path,
-                                  onClick: function () { openFile(f.path, ""); }
-                                },
-                                h("span", { className: "fss-row-title" }, f.name),
-                                h("span", { className: "fss-row-meta" }, f.version_count + "v")
-                              );
-                            })
-                          )
-                        : null
-                    );
-                  })
-            ),
+                                { className: "fss-children" },
+                                g.files.map(function (f) {
+                                  return h(
+                                    "div",
+                                    {
+                                      key: f.path,
+                                      className: "fss-row" + (f.path === selectedFile ? " active" : ""),
+                                      title: f.path,
+                                      onClick: function () { openFile(f.path, ""); }
+                                    },
+                                    h("span", { className: "fss-row-title" }, f.name),
+                                    h("span", { className: "fss-row-meta" }, f.version_count + "v")
+                                  );
+                                })
+                              )
+                            : null
+                        );
+                      })
+                )
+              : h(
+                  "div",
+                  { className: "fss-rail-scroll" },
+                  timelineModel.days.length === 0
+                    ? h("div", { className: "fss-empty", style: { padding: "24px 12px" } }, "暂无变更记录")
+                    : timelineModel.days.map(function (day) {
+                        return h(
+                          "div",
+                          { key: day.label },
+                          h("div", { className: "fss-section-lbl" }, day.label),
+                          day.batches.map(function (batch) {
+                            var isSingle = batch.items.length === 1;
+                            var active = isSingle
+                              ? (selectedFile && batch.items[0].path === selectedFile && selectedVersion === batch.items[0].version)
+                              : (!selectedFile && selectedBatchId === batch.id);
+                            var label = isSingle ? batch.items[0].name : (batch.items.length + " 个文件");
+                            return h(
+                              "div",
+                              {
+                                key: batch.id,
+                                className: "fss-tl-rail-item" + (active ? " active" : ""),
+                                title: isSingle ? batch.items[0].path : label,
+                                onClick: function () {
+                                  if (isSingle) {
+                                    setSelectedBatchId("");
+                                    openFile(batch.items[0].path, "", batch.items[0].version);
+                                  } else {
+                                    setSelectedFile("");
+                                    setSelectedBatchId(selectedBatchId === batch.id ? "" : batch.id);
+                                  }
+                                }
+                              },
+                              h("span", { className: "fss-tl-rail-dot" + (batch.tone === "add" ? " add" : batch.tone === "del" ? " del" : "") }),
+                              h("span", { className: "fss-row-meta fss-mono" }, batch.clock),
+                              h("span", { className: "fss-row-title" }, label)
+                            );
+                          })
+                        );
+                      })
+                ),
             hiddenSystemFileCount > 0
               ? h(
                   "div",
@@ -1558,7 +2197,7 @@ window.__ModuleLoader__.load({
                 )
               : null
           ),
-          selectedFile ? fileFocusedStage : h("div", { className: "fss-stage" }, overviewStage)
+          selectedFile ? fileFocusedStage : h("div", { className: "fss-stage" }, snapView === "timeline" ? timelineStage : overviewStage)
         );
 
         /* ── Tab 2: 克制的噪声治理（左分组导航 + 右紧凑单行表，点击行展开明细） ── */

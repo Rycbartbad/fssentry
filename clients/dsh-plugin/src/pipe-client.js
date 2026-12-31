@@ -322,6 +322,10 @@ export class FssentryPipeClient {
     return this.call('snapshot.capture', params);
   }
 
+  listTimeline(limit = 500) {
+    return this.call('timeline.list', { limit: Number(limit) || 500 });
+  }
+
   listNoise() {
     return this.call('noise.list', {});
   }

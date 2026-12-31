@@ -51,6 +51,7 @@ void SentryService::RegisterHandlers(RpcDispatcher& dispatcher)
     dispatcher.Register("branch.delete",   [this](const RpcRequest& r) { return HandleBranchDelete(r); });
     dispatcher.Register("file.delete",     [this](const RpcRequest& r) { return HandleFileDelete(r); });
     dispatcher.Register("snapshot.capture",[this](const RpcRequest& r) { return HandleSnapshotCapture(r); });
+    dispatcher.Register("timeline.list",   [this](const RpcRequest& r) { return HandleTimelineList(r); });
     dispatcher.Register("noise.list",      [this](const RpcRequest& r) { return HandleNoiseList(r); });
     dispatcher.Register("noise.accept",    [this](const RpcRequest& r) { return HandleNoiseAccept(r); });
     dispatcher.Register("noise.dismiss",   [this](const RpcRequest& r) { return HandleNoiseDismiss(r); });
@@ -400,6 +401,28 @@ RpcResponse SentryService::HandleSnapshotCapture(const RpcRequest& req)
             << ",\"version\":" << item.version
             << ",\"file_size\":" << item.fileSize
             << ",\"timestamp\":" << item.timestamp << "}";
+    }
+    oss << "]}";
+    return RpcResponse::Success(req.id, oss.str());
+}
+
+RpcResponse SentryService::HandleTimelineList(const RpcRequest& req)
+{
+    int limitInt = req.GetInt("limit", 500);
+    if (limitInt <= 0) limitInt = 500;
+    if (limitInt > 5000) limitInt = 5000;
+
+    auto entries = backend_.ListTimeline(static_cast<size_t>(limitInt));
+    std::ostringstream oss;
+    oss << "{\"entries\":[";
+    for (size_t i = 0; i < entries.size(); ++i) {
+        if (i > 0) oss << ",";
+        const auto& e = entries[i];
+        oss << "{\"path\":" << JsonQuote(e.path)
+            << ",\"version\":" << e.version
+            << ",\"timestamp\":" << e.timestamp
+            << ",\"file_size\":" << e.fileSize
+            << ",\"working_exists\":" << (e.workingExists ? "true" : "false") << "}";
     }
     oss << "]}";
     return RpcResponse::Success(req.id, oss.str());

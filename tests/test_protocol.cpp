@@ -5,6 +5,7 @@
 #include "protocol/json_rpc.h"
 #include "storage/diff.h"
 
+#include <algorithm>
 #include <iostream>
 #include <map>
 #include <string>
@@ -115,6 +116,21 @@ public:
             res.skipped = 1;
         }
         return res;
+    }
+
+    std::vector<TimelineEntry> ListTimeline(size_t limit) override {
+        std::vector<TimelineEntry> out;
+        for (const auto& kv : versions_) {
+            bool exists = working_.find(kv.first) != working_.end();
+            for (size_t i = 0; i < kv.second.size(); ++i) {
+                out.push_back({kv.first, static_cast<int>(i), 1000 + i, kv.second[i].size(), exists});
+            }
+        }
+        std::sort(out.begin(), out.end(), [](const TimelineEntry& a, const TimelineEntry& b) {
+            return a.timestamp > b.timestamp;
+        });
+        if (limit > 0 && out.size() > limit) out.resize(limit);
+        return out;
     }
 
     bool RegisterProcess(uint32_t pid, const std::string&, bool, size_t& outCount) override {
@@ -330,6 +346,13 @@ static void TestRpcAndSentryService() {
     TEST_CHECK(capResp.find("\"captured_count\":1") != std::string::npos);
     TEST_CHECK(receivedEvents.size() == 5);
     TEST_CHECK(receivedEvents[4].find("\"type\":\"snapshot.created\"") != std::string::npos);
+
+    // 8. timeline.list returns newest-first entries with working_exists status
+    std::string tlResp = dispatcher.DispatchRaw(
+        R"({"jsonrpc":"2.0","id":"10","token":"secret-token-123","method":"timeline.list","params":{"limit":50}})"
+    );
+    TEST_CHECK(tlResp.find("\"entries\":[") != std::string::npos);
+    TEST_CHECK(tlResp.find("\"working_exists\":false") != std::string::npos);
 
     bus.Unsubscribe(subId);
     TEST_CHECK(bus.SubscriberCount() == 0);

@@ -221,6 +221,12 @@ export function createFssentryWebHandler(client, options = {}) {
         sendJson(res, 200, await client.listFiles(prefix));
         return;
       }
+      if (method === 'GET' && pathname === '/api/timeline') {
+        const limitRaw = url.searchParams.get('limit');
+        const limit = limitRaw ? Number.parseInt(limitRaw, 10) : 500;
+        sendJson(res, 200, await client.listTimeline(Number.isInteger(limit) && limit > 0 ? limit : 500));
+        return;
+      }
       if (method === 'GET' && pathname === '/api/versions') {
         const filePath = url.searchParams.get('path') || '';
         const branch = url.searchParams.get('branch') || '';

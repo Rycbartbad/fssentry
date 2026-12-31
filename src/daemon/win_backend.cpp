@@ -474,6 +474,31 @@ CaptureResult WinSentryBackend::CaptureSnapshot(const std::string& path,
     return out;
 }
 
+std::vector<TimelineEntry> WinSentryBackend::ListTimeline(size_t limit)
+{
+    std::vector<TimelineEntry> out;
+    auto paths = store_.ListTrackedPaths();
+    for (const auto& wpath : paths) {
+        auto versions = store_.GetVersions(wpath);
+        if (versions.empty()) continue;
+        DWORD attr = GetFileAttributesW(wpath.c_str());
+        bool exists = (attr != INVALID_FILE_ATTRIBUTES && !(attr & FILE_ATTRIBUTE_DIRECTORY));
+        std::string utf8Path = ToUtf8(wpath);
+        for (const auto& si : versions) {
+            out.push_back({utf8Path, si.version, si.timestamp, si.fileSize, exists});
+        }
+    }
+    std::sort(out.begin(), out.end(), [](const TimelineEntry& a, const TimelineEntry& b) {
+        if (a.timestamp != b.timestamp) return a.timestamp > b.timestamp;
+        if (a.version != b.version) return a.version > b.version;
+        return a.path < b.path;
+    });
+    if (limit > 0 && out.size() > limit) {
+        out.resize(limit);
+    }
+    return out;
+}
+
 void WinSentryBackend::SyncBlacklistAndPersistLocked()
 {
     AppConfig expanded = config_;

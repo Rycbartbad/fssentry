@@ -60,6 +60,14 @@ struct CaptureResult {
     bool truncated = false;
 };
 
+struct TimelineEntry {
+    std::string path;
+    int version = 0;
+    uint64_t timestamp = 0;
+    uint64_t fileSize = 0;
+    bool workingExists = true;
+};
+
 /// @brief 守护进程存储与运行时后端抽象，便于跨平台单元测试与多传输层解耦
 class ISentryBackend {
 public:
@@ -96,6 +104,7 @@ public:
                                           bool /*recursive*/,
                                           size_t /*maxFiles*/,
                                           uint64_t /*maxFileBytes*/) { return {}; }
+    virtual std::vector<TimelineEntry> ListTimeline(size_t /*limit*/) { return {}; }
 
     // ── 自动噪声治理接口 ──
     virtual std::vector<NoiseCandidate> ListNoiseCandidates() { return {}; }
@@ -137,6 +146,7 @@ private:
     RpcResponse HandleBranchDelete(const RpcRequest& req);
     RpcResponse HandleFileDelete(const RpcRequest& req);
     RpcResponse HandleSnapshotCapture(const RpcRequest& req);
+    RpcResponse HandleTimelineList(const RpcRequest& req);
     RpcResponse HandleNoiseList(const RpcRequest& req);
     RpcResponse HandleNoiseAccept(const RpcRequest& req);
     RpcResponse HandleNoiseDismiss(const RpcRequest& req);
