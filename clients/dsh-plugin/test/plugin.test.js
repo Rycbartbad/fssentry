@@ -442,6 +442,7 @@ test('DSH browser client bundle (./client) registers conversation.view, settings
     useRef: (v) => ({ current: v }),
     useState: (init) => [typeof init === 'function' ? init() : init, () => {}],
     useCallback: (fn) => fn,
+    useMemo: (fn) => fn(),
     useEffect: () => {},
   };
   const exported = loadedEntry.factory((id) => {
@@ -472,12 +473,32 @@ test('DSH browser client bundle (./client) registers conversation.view, settings
   assert.equal(registeredSlots[1].meta.label(), '文件快照');
   assert.equal(registeredSlots[2].meta.key, 'dsh-plugin-fssentry');
 
-  // 验证每个槽位组件均可正常渲染出含 /__fssentry/ iframe 的 React 树
-  const el = registeredSlots[0].component();
-  assert.equal(el.type, 'div');
-  const iframe = el.children.find((c) => c && c.type === 'iframe');
-  assert.ok(iframe);
-  assert.match(iframe.props.src, /^\/__fssentry\/\?embed=0/);
+  // 验证每个槽位组件渲染的是 100% 纯原生 React UI 树（不含任何 iframe）
+  const collectNodes = (node, acc = []) => {
+    if (node == null || typeof node === 'boolean') return acc;
+    if (Array.isArray(node)) {
+      for (const child of node) collectNodes(child, acc);
+      return acc;
+    }
+    acc.push(node);
+    if (typeof node === 'object' && Array.isArray(node.children)) {
+      for (const child of node.children) collectNodes(child, acc);
+    }
+    return acc;
+  };
+
+  for (const slot of registeredSlots) {
+    const el = slot.component();
+    assert.equal(el.type, 'div');
+    assert.equal(el.props.className, 'fss-root');
+    const nodes = collectNodes(el);
+    const iframes = nodes.filter((n) => typeof n === 'object' && n.type === 'iframe');
+    assert.equal(iframes.length, 0, 'DSH native UI must not render any <iframe>');
+    const strings = nodes.filter((n) => typeof n === 'string');
+    assert.ok(strings.includes('文件快照'));
+    assert.ok(strings.includes('噪声治理'));
+    assert.ok(strings.includes('实时事件与进程'));
+  }
 });
 
 test('startStandaloneWebServer serves DSH-styled CSS (--dsw-alias-*) and handles restore POST cleanly', async () => {
