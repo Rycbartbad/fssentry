@@ -346,6 +346,14 @@ export class FssentryPipeClient {
     return this.call('noise.revert', { pattern });
   }
 
+  listBlacklist() {
+    return this.call('blacklist.list', {});
+  }
+
+  addBlacklist(pattern, purgeSnapshots = true) {
+    return this.call('blacklist.add', { pattern, purge_snapshots: purgeSnapshots });
+  }
+
   registerProcess(pid, label = 'dsh', includeChildren = true) {
     return this.call('process.add', {
       pid,

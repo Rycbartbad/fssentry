@@ -9,6 +9,7 @@
 #include "storage/snapshot_store.h"
 #include "storage/version_tracker.h"
 
+#include <chrono>
 #include <mutex>
 #include <string>
 
@@ -64,6 +65,10 @@ public:
     bool DismissNoiseCandidate(const std::string& id,
                                std::string& outAllowPattern) override;
     bool RevertAutoBlacklist(const std::string& pattern) override;
+    std::vector<std::string> ListBlacklistPatterns() override;
+    bool AddBlacklistPattern(const std::string& pattern,
+                             bool purgeSnapshots,
+                             size_t& outPurgedCount) override;
 
     bool RegisterProcess(uint32_t pid,
                          const std::string& label,
@@ -82,6 +87,8 @@ public:
 
 private:
     void SyncBlacklistAndPersistLocked();
+    void InvalidateRepoSizeCache();
+    uint64_t ComputeRepoSizeBytes();
 
     SnapshotStore& store_;
     VersionTracker& verTracker_;
@@ -90,6 +97,10 @@ private:
     AppConfig& config_;
     std::wstring defaultConfigPath_;
     std::mutex cfgMutex_;
+    std::mutex repoSizeMutex_;
+    uint64_t cachedRepoSizeBytes_ = 0;
+    std::chrono::steady_clock::time_point cachedRepoSizeAt_{};
+    bool repoSizeDirty_ = true;
 };
 
 } // namespace fssentry

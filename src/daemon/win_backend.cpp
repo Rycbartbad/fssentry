@@ -52,6 +52,27 @@ ServiceStatus WinSentryBackend::GetStatus()
         st.memoryBytes = static_cast<uint64_t>(pmc.WorkingSetSize);
     }
 
+    st.repoSizeBytes = ComputeRepoSizeBytes();
+    return st;
+}
+
+void WinSentryBackend::InvalidateRepoSizeCache()
+{
+    std::lock_guard<std::mutex> lock(repoSizeMutex_);
+    repoSizeDirty_ = true;
+}
+
+uint64_t WinSentryBackend::ComputeRepoSizeBytes()
+{
+    auto now = std::chrono::steady_clock::now();
+    {
+        std::lock_guard<std::mutex> lock(repoSizeMutex_);
+        if (!repoSizeDirty_ && (now - cachedRepoSizeAt_) < std::chrono::seconds(5)) {
+            return cachedRepoSizeBytes_;
+        }
+    }
+
+    uint64_t total = 0;
     std::error_code ec;
     std::wstring snapsDir = store_.SnapshotsPath();
     if (std::filesystem::exists(snapsDir, ec) && !ec) {
@@ -61,11 +82,18 @@ ServiceStatus WinSentryBackend::GetStatus()
             std::error_code fec;
             if (it->is_regular_file(fec) && !fec) {
                 uint64_t sz = it->file_size(fec);
-                if (!fec) st.repoSizeBytes += sz;
+                if (!fec) total += sz;
             }
         }
     }
-    return st;
+
+    {
+        std::lock_guard<std::mutex> lock(repoSizeMutex_);
+        cachedRepoSizeBytes_ = total;
+        cachedRepoSizeAt_ = std::chrono::steady_clock::now();
+        repoSizeDirty_ = false;
+    }
+    return total;
 }
 
 bool WinSentryBackend::ReloadConfig(const std::string& configPath, size_t& outProcessCount)
@@ -200,6 +228,7 @@ bool WinSentryBackend::SetRepoPath(const std::string& newRepoPath,
         }
     }
 
+    InvalidateRepoSizeCache();
     outResolvedPath = ToUtf8(store_.RepoPath());
     outTrackedFiles = tracked.size();
     return true;
@@ -359,7 +388,9 @@ bool WinSentryBackend::SwitchBranch(const std::string& path,
 
 bool WinSentryBackend::DeleteBranch(const std::string& path, const std::string& branch)
 {
-    return store_.DeleteBranch(ToWide(path), branch);
+    bool ok = store_.DeleteBranch(ToWide(path), branch);
+    if (ok) InvalidateRepoSizeCache();
+    return ok;
 }
 
 bool WinSentryBackend::DeleteTrackedFile(const std::string& path)
@@ -367,6 +398,7 @@ bool WinSentryBackend::DeleteTrackedFile(const std::string& path)
     std::wstring wpath = ToWide(path);
     if (!store_.DeleteTrackedFile(wpath)) return false;
     verTracker_.SetState(wpath, 0, "");
+    InvalidateRepoSizeCache();
     return true;
 }
 
@@ -392,6 +424,7 @@ bool WinSentryBackend::DeleteTrackedFolder(const std::string& dirPath, size_t& o
             }
         }
     }
+    if (outDeletedCount > 0) InvalidateRepoSizeCache();
     return outDeletedCount > 0;
 }
 
@@ -478,6 +511,7 @@ CaptureResult WinSentryBackend::CaptureSnapshot(const std::string& path,
     }
 
     if (!recursive) {
+        if (!out.captured.empty()) InvalidateRepoSizeCache();
         return out;
     }
 
@@ -517,6 +551,7 @@ CaptureResult WinSentryBackend::CaptureSnapshot(const std::string& path,
             captureOneFile(it->path().wstring());
         }
     }
+    if (!out.captured.empty()) InvalidateRepoSizeCache();
     return out;
 }
 
@@ -600,6 +635,7 @@ bool WinSentryBackend::AcceptNoiseCandidate(const std::string& id,
                 verTracker_.SetState(tracked, 0, "");
             }
         }
+        InvalidateRepoSizeCache();
     }
     return true;
 }
@@ -646,6 +682,57 @@ bool WinSentryBackend::RevertAutoBlacklist(const std::string& pattern)
     }
     noiseDetector_.RevertPattern(wpat);
     return removed;
+}
+
+std::vector<std::string> WinSentryBackend::ListBlacklistPatterns()
+{
+    std::vector<std::string> out;
+    std::lock_guard<std::mutex> lock(cfgMutex_);
+    out.reserve(config_.autoBlacklist.size());
+    for (const auto& pat : config_.autoBlacklist) {
+        out.push_back(ToUtf8(pat));
+    }
+    return out;
+}
+
+bool WinSentryBackend::AddBlacklistPattern(const std::string& pattern,
+                                           bool purgeSnapshots,
+                                           size_t& outPurgedCount)
+{
+    outPurgedCount = 0;
+    std::wstring wpat = ToWide(pattern);
+    while (!wpat.empty() && (wpat.front() == L' ' || wpat.front() == L'\t')) wpat.erase(wpat.begin());
+    while (!wpat.empty() && (wpat.back() == L' ' || wpat.back() == L'\t')) wpat.pop_back();
+    if (wpat.empty()) return false;
+    for (auto& ch : wpat) {
+        if (ch == L'/') ch = L'\\';
+    }
+
+    // 若用户此前放行过同一路径，移除放行记录以便黑名单生效
+    {
+        std::lock_guard<std::mutex> lock(cfgMutex_);
+        std::wstring normNew = NormalizePathKey(wpat);
+        config_.noiseAllowlist.erase(
+            std::remove_if(config_.noiseAllowlist.begin(), config_.noiseAllowlist.end(),
+                [&](const std::wstring& a) { return NormalizePathKey(a) == normNew; }),
+            config_.noiseAllowlist.end());
+    }
+
+    ApplyAutoMutedPattern(wpat);
+
+    if (purgeSnapshots) {
+        std::wstring normPat = NormalizePathKey(wpat);
+        for (const auto& tracked : store_.ListTrackedPaths()) {
+            if (procTracker_.IsPathBlacklisted(tracked) || NormalizePathKey(tracked) == normPat) {
+                if (store_.DeleteTrackedFile(tracked)) {
+                    verTracker_.SetState(tracked, 0, "");
+                    ++outPurgedCount;
+                }
+            }
+        }
+        if (outPurgedCount > 0) InvalidateRepoSizeCache();
+    }
+    return true;
 }
 
 bool WinSentryBackend::RegisterProcess(uint32_t pid,

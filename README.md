@@ -52,7 +52,7 @@ Start-Service fssentryd
 .\build\Release\fssentry-cli.exe status
 
 # Connect DeepSeek Harness Desktop / Web plugin directly from GitHub (Calm MD3 UI, repo switcher & write-only snapshot filter)
-dsh plugin --profile desktop add "github:Rycbartbad/fssentry#v0.13.2"
+dsh plugin --profile desktop add "github:Rycbartbad/fssentry#v0.13.3"
 # Or track latest master directly (updates via `dsh plugin --profile desktop update dsh-plugin-fssentry`):
 # dsh plugin --profile desktop add "github:Rycbartbad/fssentry"
 ```

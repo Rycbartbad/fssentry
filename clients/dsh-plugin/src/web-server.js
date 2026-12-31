@@ -317,6 +317,15 @@ export function createFssentryWebHandler(client, options = {}) {
         sendJson(res, 200, await client.revertNoise(String(body.pattern || '')));
         return;
       }
+      if (method === 'GET' && pathname === '/api/blacklist') {
+        sendJson(res, 200, await client.listBlacklist());
+        return;
+      }
+      if (method === 'POST' && pathname === '/api/blacklist/add') {
+        const body = await readJsonBody(req);
+        sendJson(res, 200, await client.addBlacklist(String(body.pattern || ''), body.purge_snapshots !== false));
+        return;
+      }
       if (method === 'GET' && pathname === '/api/processes') {
         sendJson(res, 200, await client.listProcesses());
         return;

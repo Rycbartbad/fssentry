@@ -123,6 +123,17 @@ public:
         return outDeletedCount > 0;
     }
 
+    std::vector<std::string> ListBlacklistPatterns() override {
+        return blacklist_;
+    }
+
+    bool AddBlacklistPattern(const std::string& pattern, bool, size_t& outPurgedCount) override {
+        if (pattern.empty()) return false;
+        blacklist_.push_back(pattern);
+        outPurgedCount = 0;
+        return true;
+    }
+
     CaptureResult CaptureSnapshot(const std::string& path, bool, size_t, uint64_t) override {
         CaptureResult res;
         if (path == "D:\\app\\existing.txt") {
@@ -179,6 +190,7 @@ private:
     std::map<std::string, std::vector<std::vector<uint8_t>>> versions_;
     std::map<std::string, std::vector<uint8_t>> working_;
     std::vector<std::string> branches_;
+    std::vector<std::string> blacklist_;
     std::vector<uint32_t> pids_ = {1024, 2048};
 };
 
@@ -375,6 +387,16 @@ static void TestRpcAndSentryService() {
     );
     TEST_CHECK(delFolderResp.find("\"deleted\":true") != std::string::npos);
     TEST_CHECK(delFolderResp.find("\"deleted_count\":1") != std::string::npos);
+
+    // 10. blacklist.add & blacklist.list
+    std::string addBlResp = dispatcher.DispatchRaw(
+        R"({"jsonrpc":"2.0","id":"12","token":"secret-token-123","method":"blacklist.add","params":{"pattern":"D:\\tmp\\*","purge_snapshots":true}})"
+    );
+    TEST_CHECK(addBlResp.find("\"added\":true") != std::string::npos);
+    std::string listBlResp = dispatcher.DispatchRaw(
+        R"({"jsonrpc":"2.0","id":"13","token":"secret-token-123","method":"blacklist.list","params":{}})"
+    );
+    TEST_CHECK(listBlResp.find("D:\\\\tmp\\\\*") != std::string::npos);
 
     bus.Unsubscribe(subId);
     TEST_CHECK(bus.SubscriberCount() == 0);

@@ -57,6 +57,8 @@ void SentryService::RegisterHandlers(RpcDispatcher& dispatcher)
     dispatcher.Register("noise.accept",    [this](const RpcRequest& r) { return HandleNoiseAccept(r); });
     dispatcher.Register("noise.dismiss",   [this](const RpcRequest& r) { return HandleNoiseDismiss(r); });
     dispatcher.Register("noise.revert",    [this](const RpcRequest& r) { return HandleNoiseRevert(r); });
+    dispatcher.Register("blacklist.list",  [this](const RpcRequest& r) { return HandleBlacklistList(r); });
+    dispatcher.Register("blacklist.add",   [this](const RpcRequest& r) { return HandleBlacklistAdd(r); });
     dispatcher.Register("process.add",     [this](const RpcRequest& r) { return HandleProcessAdd(r); });
     dispatcher.Register("process.remove",  [this](const RpcRequest& r) { return HandleProcessRemove(r); });
     dispatcher.Register("process.list",    [this](const RpcRequest& r) { return HandleProcessList(r); });
@@ -532,6 +534,40 @@ RpcResponse SentryService::HandleNoiseRevert(const RpcRequest& req)
     }
     std::ostringstream oss;
     oss << "{\"reverted\":true,\"pattern\":" << JsonQuote(pattern) << "}";
+    return RpcResponse::Success(req.id, oss.str());
+}
+
+RpcResponse SentryService::HandleBlacklistList(const RpcRequest& req)
+{
+    auto patterns = backend_.ListBlacklistPatterns();
+    std::ostringstream oss;
+    oss << "{\"patterns\":[";
+    for (size_t i = 0; i < patterns.size(); ++i) {
+        if (i > 0) oss << ",";
+        oss << JsonQuote(patterns[i]);
+    }
+    oss << "]}";
+    return RpcResponse::Success(req.id, oss.str());
+}
+
+RpcResponse SentryService::HandleBlacklistAdd(const RpcRequest& req)
+{
+    std::string pattern = req.GetString("pattern");
+    if (pattern.empty()) {
+        return RpcResponse::Error(req.id, -32602, "Missing required param: pattern");
+    }
+    bool purge = (req.GetString("purge_snapshots") != "false");
+    size_t purged = 0;
+    if (!backend_.AddBlacklistPattern(pattern, purge, purged)) {
+        return RpcResponse::Error(req.id, -32005, "Failed to add blacklist pattern");
+    }
+    std::ostringstream ev;
+    ev << "\"pattern\":" << JsonQuote(pattern) << ",\"score\":100";
+    eventBus_.Publish("noise.auto_muted", ev.str());
+
+    std::ostringstream oss;
+    oss << "{\"added\":true,\"pattern\":" << JsonQuote(pattern)
+        << ",\"purged_count\":" << purged << "}";
     return RpcResponse::Success(req.id, oss.str());
 }
 

@@ -114,6 +114,8 @@ public:
     virtual bool AcceptNoiseCandidate(const std::string&, bool, std::string&) { return false; }
     virtual bool DismissNoiseCandidate(const std::string&, std::string&) { return false; }
     virtual bool RevertAutoBlacklist(const std::string&) { return false; }
+    virtual std::vector<std::string> ListBlacklistPatterns() { return {}; }
+    virtual bool AddBlacklistPattern(const std::string&, bool, size_t&) { return false; }
 
     // ── 动态进程监控接口（供 DeepSeek Harness 等外部前端上报自身 PID） ──
     virtual bool RegisterProcess(uint32_t /*pid*/,
@@ -155,6 +157,8 @@ private:
     RpcResponse HandleNoiseAccept(const RpcRequest& req);
     RpcResponse HandleNoiseDismiss(const RpcRequest& req);
     RpcResponse HandleNoiseRevert(const RpcRequest& req);
+    RpcResponse HandleBlacklistList(const RpcRequest& req);
+    RpcResponse HandleBlacklistAdd(const RpcRequest& req);
     RpcResponse HandleProcessAdd(const RpcRequest& req);
     RpcResponse HandleProcessRemove(const RpcRequest& req);
     RpcResponse HandleProcessList(const RpcRequest& req);
