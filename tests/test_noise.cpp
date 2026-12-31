@@ -242,6 +242,22 @@ static void TestOriginalBlacklistCoverageAutomatically() {
     auto resMcp = det.ObserveEvent({t + 2000, 200, 68, L"claude.exe", mcp, 512, true, false});
     TEST_CHECK(resMcp.decision == NoiseDecision::Suggest);
 
+    // 4. 运行时状态目录下的 -shm / .tmp-UUID 及 D:\tmp\*.log（即便含可读 UTF-8 日志文本）均自动静音
+    std::wstring shm = L"C:\\Users\\Alice\\.local\\share\\billion-context\\sessions\\index.db-shm";
+    auto resShm = det.ObserveEvent({t + 4000, 200, 68, L"dsh.exe", shm, 32768, true, false});
+    TEST_CHECK(resShm.decision == NoiseDecision::AutoMute);
+
+    std::wstring uuidTmp = L"C:\\Users\\Alice\\.local\\state\\billion-context\\writers\\.tmp-9834ef74-43ab-49ea-84d3-659aa1771b9f.json-50248-0";
+    auto resUuid = det.ObserveEvent({t + 5000, 200, 68, L"dsh.exe", uuidTmp, 128, true, false});
+    TEST_CHECK(resUuid.decision == NoiseDecision::AutoMute);
+
+    std::wstring tmpLog = L"D:\\tmp\\bili-proxy-18787.log";
+    det.ObserveEvent({t + 6000, 200, 68, L"dsh.exe", tmpLog, 64, true, false});
+    std::string logText = "2026-12-31 INFO proxy started\n";
+    auto resLog = det.InspectContent(tmpLog, std::vector<uint8_t>(logText.begin(), logText.end()), t + 6500);
+    TEST_CHECK(resLog.decision == NoiseDecision::AutoMute);
+    TEST_CHECK(resLog.score >= 75);
+
     std::cout << "[PASS] Automatic Coverage of Original Blacklist Ranges\n";
 }
 
@@ -258,6 +274,10 @@ static void TestSafeDirectoryRollUpAndRpcFlow() {
     }
     TEST_CHECK(lastCand.decision == NoiseDecision::AutoMute);
     TEST_CHECK(lastCand.suggestedPattern == "%USERPROFILE%\\.opencode\\cache\\*");
+    // 归并成 dir\* 后应吸收同目录的 4 条单个子文件候选，避免重复刷屏
+    auto rolledList = det.ListCandidates();
+    TEST_CHECK(rolledList.size() == 1);
+    TEST_CHECK(rolledList[0].suggestedPattern == "%USERPROFILE%\\.opencode\\cache\\*");
 
     // 2. 混有正常源码的目录绝不能折叠成 <dir>\*，最多折叠成 <dir>\*.tmp
     std::wstring normalFile = L"D:\\App\\main.cpp";

@@ -449,6 +449,10 @@ NoiseCandidate NoiseDetector::InspectContent(const std::wstring& path,
     rec.lastSize = data.size();
     if (!data.empty()) rec.zeroByteOnly = false;
 
+    std::wstring fnLower = ToLowerW(GetFileName(rec.normKey));
+    std::wstring ext = GetOutermostExt(fnLower);
+    bool isEphemeralName = IsEphemeralExt(ext, fnLower) || LooksLikeRandomTempName(fnLower);
+
     if (HasCacheOrDbMagic(data)) {
         rec.contentScore = 20;
         rec.contentRule = "cache_db_magic";
@@ -458,7 +462,7 @@ NoiseCandidate NoiseDetector::InspectContent(const std::wstring& path,
         rec.contentScore = 20;
         rec.contentRule = "large_binary_churn";
         rec.contentDetail = "大于 2MB 的高频改写二进制文件";
-    } else if (IsReadableUtf8Text(data) && data.size() < 512U * 1024U) {
+    } else if (!isEphemeralName && IsReadableUtf8Text(data) && data.size() < 512U * 1024U) {
         rec.contentScore = -15;
         rec.contentRule = "readable_utf8";
         rec.contentDetail = "小于 512KB 的可读 UTF-8 文本";
@@ -585,15 +589,8 @@ NoiseCandidate NoiseDetector::EvaluateLocked(PathRecord& rec, uint64_t nowMs)
         sOwn += 40;
         cand.reasons.push_back({"own", "system_core_zone", 40, "位于操作系统核心或程序安装目录"});
     } else if (inStrictScratch && !isPersonal && !isAgentCfg) {
-        bool isPkgOrTempCache = ContainsSubstr(rec.normKey, L"\\pnpm\\") ||
-                                ContainsSubstr(rec.normKey, L"\\pnpm-store\\") ||
-                                ContainsSubstr(rec.normKey, L"\\npm-cache\\") ||
-                                ContainsSubstr(rec.normKey, L"\\node-compile-cache\\") ||
-                                ContainsSubstr(rec.normKey, L"\\xdg_cache\\") ||
-                                ContainsSubstr(rec.normKey, L"\\appdata\\local\\temp\\");
-        int delta = isPkgOrTempCache ? 40 : 35;
-        sOwn += delta;
-        cand.reasons.push_back({"own", "strict_scratch_zone", delta, "位于系统临时区、缓存区或包管理存储目录"});
+        sOwn += 40;
+        cand.reasons.push_back({"own", "strict_scratch_zone", 40, "位于系统临时区、缓存区或运行时状态目录"});
     } else if (matchesProcAffinity && !isPersonal && !isAgentCfg) {
         sOwn += 35;
         cand.reasons.push_back({"own", "process_self_dir", 35, "命中当前进程自身隐藏或配置目录"});
@@ -763,14 +760,35 @@ NoiseCandidate NoiseDetector::EvaluateLocked(PathRecord& rec, uint64_t nowMs)
         std::wstring suggestedW = ComputeSuggestedPatternLocked(rec, inStrictScratch || matchesProcAffinity);
         cand.suggestedPattern = ToUtf8(suggestedW);
         std::wstring patKey = NormalizePathKey(suggestedW);
+
+        // 若当前归并成了目录通配符 dir\*，自动吸收并移除已被该通配符覆盖的单个子文件候选，避免重复刷屏
+        bool isDirWildcard = (patKey.size() >= 2 && patKey.compare(patKey.size() - 2, 2, L"\\*") == 0);
+        int absorbedHits = 0;
+        if (isDirWildcard) {
+            std::wstring prefix = patKey.substr(0, patKey.size() - 1); // 含尾部反斜杠
+            for (auto pit = patternToId_.begin(); pit != patternToId_.end(); ) {
+                if (pit->first != patKey && pit->first.rfind(prefix, 0) == 0) {
+                    auto cit = candidates_.find(pit->second);
+                    if (cit != candidates_.end()) {
+                        absorbedHits += cit->second.hitCount;
+                        candidates_.erase(cit);
+                    }
+                    pit = patternToId_.erase(pit);
+                } else {
+                    ++pit;
+                }
+            }
+        }
+
         auto it = patternToId_.find(patKey);
         if (it == patternToId_.end()) {
             cand.id = "noise_" + std::to_string(nextCandidateId_++);
+            cand.hitCount += absorbedHits;
             patternToId_[patKey] = cand.id;
             candidates_[cand.id] = cand;
         } else {
             cand.id = it->second;
-            cand.hitCount = std::max(cand.hitCount, candidates_[cand.id].hitCount + 1);
+            cand.hitCount = std::max(cand.hitCount, candidates_[cand.id].hitCount + 1) + absorbedHits;
             cand.autoMuted = cand.autoMuted || candidates_[cand.id].autoMuted;
             candidates_[cand.id] = cand;
         }
