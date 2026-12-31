@@ -94,15 +94,21 @@ RpcResponse SentryService::HandleConfigSetRepoPath(const RpcRequest& req)
     if (repoPath.empty()) {
         return RpcResponse::Error(req.id, -32602, "Missing required param: repo_path");
     }
+    bool migrate = (req.GetString("migrate", "true") != "false");
+    bool deleteOld = (req.GetString("delete_old", "true") != "false");
     std::string resolved;
     size_t tracked = 0;
+    bool migrated = false;
+    bool deletedOld = false;
     std::string err;
-    if (!backend_.SetRepoPath(repoPath, resolved, tracked, err)) {
+    if (!backend_.SetRepoPath(repoPath, migrate, deleteOld, resolved, tracked, migrated, deletedOld, err)) {
         return RpcResponse::Error(req.id, -32005, err.empty() ? "Failed to change repository path" : err);
     }
     std::ostringstream oss;
     oss << "{\"repo_path\":" << JsonQuote(resolved)
         << ",\"tracked_files\":" << tracked
+        << ",\"migrated\":" << (migrated ? "true" : "false")
+        << ",\"deleted_old\":" << (deletedOld ? "true" : "false")
         << ",\"saved\":true}";
     return RpcResponse::Success(req.id, oss.str());
 }

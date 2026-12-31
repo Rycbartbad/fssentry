@@ -473,15 +473,18 @@ window.__ModuleLoader__.load({
                     className: "fss-btn sm tonal",
                     disabled: !repoInput.trim(),
                     onClick: function () {
-                      apiPost("/api/config/repo", { repo_path: repoInput.trim() })
+                      apiPost("/api/config/repo", { repo_path: repoInput.trim(), migrate: true, delete_old: true })
                         .then(function (r) {
-                          setMsg({ kind: "ok", text: "快照仓库已切换并保存至: " + r.repo_path + "（" + r.tracked_files + " 个文件）" });
+                          var detail = r.migrated
+                            ? (r.deleted_old ? "（已迁移快照并清理旧目录）" : "（已迁移快照）")
+                            : "";
+                          setMsg({ kind: "ok", text: "快照仓库已切换至 " + r.repo_path + " · " + r.tracked_files + " 个文件 " + detail });
                           refresh();
                         })
                         .catch(function (e) { setMsg({ kind: "err", text: "修改失败: " + e.message }); });
                     }
                   },
-                  "保存并切换"
+                  "迁移并切换"
                 )
               )
             )
@@ -1006,10 +1009,13 @@ window.__ModuleLoader__.load({
                       className: "fss-btn sm filled",
                       disabled: !repoEdit.value.trim(),
                       onClick: function () {
-                        apiPost("/api/config/repo", { repo_path: repoEdit.value.trim() })
+                        apiPost("/api/config/repo", { repo_path: repoEdit.value.trim(), migrate: true, delete_old: true })
                           .then(function (r) {
                             setRepoEdit({ editing: false, value: r.repo_path });
-                            flash("快照仓库已切换至 " + r.repo_path, "ok");
+                            var detail = r.migrated
+                              ? (r.deleted_old ? "（已自动迁移快照并删除旧目录）" : "（已自动迁移快照）")
+                              : "";
+                            flash("快照仓库已切换至 " + r.repo_path + " " + detail, "ok");
                             setSelectedFile("");
                             loadStatus();
                             loadFiles();
@@ -1017,7 +1023,7 @@ window.__ModuleLoader__.load({
                           .catch(function (e) { flash("修改仓库路径失败: " + e.message, "err"); });
                       }
                     },
-                    "保存并切换"
+                    "迁移并切换"
                   ),
                   h("button", { type: "button", className: "fss-btn sm", onClick: function () { setRepoEdit({ editing: false, value: "" }); } }, "取消")
                 )

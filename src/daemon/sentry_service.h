@@ -46,8 +46,12 @@ public:
     virtual ServiceStatus GetStatus() = 0;
     virtual bool ReloadConfig(const std::string& configPath, size_t& outProcessCount) = 0;
     virtual bool SetRepoPath(const std::string& /*newRepoPath*/,
+                             bool /*migrate*/,
+                             bool /*deleteOld*/,
                              std::string& /*outResolvedPath*/,
                              size_t& /*outTrackedFiles*/,
+                             bool& /*outMigrated*/,
+                             bool& /*outDeletedOld*/,
                              std::string& /*outErr*/) { return false; }
     virtual std::vector<TrackedFileSummary> ListFiles(const std::string& prefix) = 0;
     virtual std::vector<VersionEntry> ListVersions(const std::string& path,

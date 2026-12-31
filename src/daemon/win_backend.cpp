@@ -3,12 +3,14 @@
 
 #include "daemon/win_backend.h"
 #include "common/encoding.h"
+#include "common/fs_utils.h"
 #include "common/path_utils.h"
 #include "storage/delta.h"
 #include "storage/hash.h"
 
 #include <algorithm>
 #include <cstdio>
+#include <filesystem>
 
 namespace fssentry {
 
@@ -72,10 +74,16 @@ bool WinSentryBackend::ReloadConfig(const std::string& configPath, size_t& outPr
 }
 
 bool WinSentryBackend::SetRepoPath(const std::string& newRepoPath,
+                                   bool migrate,
+                                   bool deleteOld,
                                    std::string& outResolvedPath,
                                    size_t& outTrackedFiles,
+                                   bool& outMigrated,
+                                   bool& outDeletedOld,
                                    std::string& outErr)
 {
+    outMigrated = false;
+    outDeletedOld = false;
     if (newRepoPath.empty()) {
         outErr = "Repository path cannot be empty";
         return false;
@@ -85,8 +93,46 @@ bool WinSentryBackend::SetRepoPath(const std::string& newRepoPath,
     probe.repoPath = ToWide(newRepoPath);
     ExpandConfigEnvVars(probe);
 
-    if (!store_.SetRepoPath(probe.repoPath)) {
-        outErr = "Cannot create or access repository directory: " + ToUtf8(probe.repoPath);
+    std::wstring cleanNew = probe.repoPath;
+    while (cleanNew.size() > 3 && (cleanNew.back() == L'\\' || cleanNew.back() == L'/')) {
+        cleanNew.pop_back();
+    }
+
+    std::wstring oldRepo = store_.RepoPath();
+    std::wstring oldSnaps = store_.SnapshotsPath();
+    std::wstring newSnaps = cleanNew + L"\\snapshots";
+
+    bool sameRepo = (NormalizePathKey(oldRepo) == NormalizePathKey(cleanNew));
+    if (!sameRepo && migrate && !oldSnaps.empty()) {
+        std::error_code ec;
+        if (std::filesystem::exists(oldSnaps, ec) && !ec) {
+            // 防止将旧目录复制到自身子目录导致无限递归
+            std::wstring oldKey = NormalizePathKey(oldRepo) + L"\\";
+            std::wstring newKey = NormalizePathKey(cleanNew) + L"\\";
+            if (newKey.rfind(oldKey, 0) == 0 || oldKey.rfind(newKey, 0) == 0) {
+                outErr = "Target repository path cannot be nested inside or contain the current repository";
+                return false;
+            }
+            if (!EnsureDir(newSnaps)) {
+                outErr = "Cannot create target snapshots directory: " + ToUtf8(newSnaps);
+                return false;
+            }
+            std::filesystem::copy(
+                oldSnaps,
+                newSnaps,
+                std::filesystem::copy_options::recursive |
+                std::filesystem::copy_options::overwrite_existing,
+                ec);
+            if (ec) {
+                outErr = "Failed to migrate existing snapshots: " + ec.message();
+                return false;
+            }
+            outMigrated = true;
+        }
+    }
+
+    if (!store_.SetRepoPath(cleanNew)) {
+        outErr = "Cannot create or access repository directory: " + ToUtf8(cleanNew);
         return false;
     }
 
@@ -114,6 +160,22 @@ bool WinSentryBackend::SetRepoPath(const std::string& newRepoPath,
         config_.repoPath = ToWide(newRepoPath);
         if (!defaultConfigPath_.empty()) {
             SaveConfigToFile(defaultConfigPath_, config_);
+        }
+    }
+
+    // 迁移并切换成功后清理旧快照目录（若旧仓库目录已空则一并删除）
+    if (!sameRepo && deleteOld && !oldSnaps.empty()) {
+        std::error_code ec;
+        if (std::filesystem::exists(oldSnaps, ec) && !ec) {
+            std::filesystem::remove_all(oldSnaps, ec);
+            if (!ec) {
+                outDeletedOld = true;
+                std::error_code ec2;
+                if (std::filesystem::exists(oldRepo, ec2) && !ec2 &&
+                    std::filesystem::is_empty(oldRepo, ec2) && !ec2) {
+                    std::filesystem::remove(oldRepo, ec2);
+                }
+            }
         }
     }
 

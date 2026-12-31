@@ -205,7 +205,15 @@ export function createFssentryWebHandler(client, options = {}) {
       }
       if (method === 'POST' && pathname === '/api/config/repo') {
         const body = await readJsonBody(req);
-        sendJson(res, 200, await client.setRepoPath(String(body.repo_path || '')));
+        sendJson(
+          res,
+          200,
+          await client.setRepoPath(
+            String(body.repo_path || ''),
+            body.migrate !== false,
+            body.delete_old !== false,
+          ),
+        );
         return;
       }
       if (method === 'GET' && pathname === '/api/files') {

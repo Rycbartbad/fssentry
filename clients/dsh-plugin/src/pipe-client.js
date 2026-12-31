@@ -266,8 +266,12 @@ export class FssentryPipeClient {
     return this.call('config.reload', configPath ? { config_path: configPath } : {});
   }
 
-  setRepoPath(repoPath) {
-    return this.call('config.set_repo_path', { repo_path: repoPath });
+  setRepoPath(repoPath, migrate = true, deleteOld = true) {
+    return this.call('config.set_repo_path', {
+      repo_path: repoPath,
+      migrate,
+      delete_old: deleteOld,
+    });
   }
 
   listFiles(prefix = '') {

@@ -176,8 +176,8 @@ static bool IsStrictScratchZone(const std::vector<std::wstring>& segs,
         L"telemetry", L"statsig", L"crashpad", L"gpucache", L"code cache",
         L"shell-snapshots", L"blob_storage", L"node_modules", L"__pycache__",
         L".pytest_cache", L".mypy_cache", L".ruff_cache", L".bun", L".local",
-        L".git", L"npm-cache", L"pnpm-store", L"windowsapps", L"windows kits",
-        L"opera stable"
+        L".git", L"npm-cache", L"pnpm-store", L"pnpm", L"node-compile-cache",
+        L"xdg_cache", L"windowsapps", L"windows kits", L"opera stable"
     };
     for (size_t i = 0; i + 1 < segs.size(); ++i) {
         if (IsInSet(segs[i], kScratchDirs)) return true;
@@ -206,7 +206,8 @@ static bool IsSafeFoldDirectory(const std::wstring& normDir,
     static const std::unordered_set<std::wstring> kFoldableZones = {
         L"temp", L"tmp", L"cache", L".cache", L"logs", L"debug", L"telemetry",
         L"statsig", L"crashpad", L"gpucache", L"code cache", L"node_modules",
-        L"__pycache__", L".bun", L".local", L".git", L"appdata",
+        L"__pycache__", L".bun", L".local", L".git", L"appdata", L"pnpm",
+        L"pnpm-store", L"npm-cache", L"node-compile-cache", L"xdg_cache",
         L"program files", L"program files (x86)", L"$extend", L"windows"
     };
     for (const auto& s : dirSegs) {
@@ -584,8 +585,15 @@ NoiseCandidate NoiseDetector::EvaluateLocked(PathRecord& rec, uint64_t nowMs)
         sOwn += 40;
         cand.reasons.push_back({"own", "system_core_zone", 40, "位于操作系统核心或程序安装目录"});
     } else if (inStrictScratch && !isPersonal && !isAgentCfg) {
-        sOwn += 35;
-        cand.reasons.push_back({"own", "strict_scratch_zone", 35, "位于系统临时区、缓存区或运行时目录"});
+        bool isPkgOrTempCache = ContainsSubstr(rec.normKey, L"\\pnpm\\") ||
+                                ContainsSubstr(rec.normKey, L"\\pnpm-store\\") ||
+                                ContainsSubstr(rec.normKey, L"\\npm-cache\\") ||
+                                ContainsSubstr(rec.normKey, L"\\node-compile-cache\\") ||
+                                ContainsSubstr(rec.normKey, L"\\xdg_cache\\") ||
+                                ContainsSubstr(rec.normKey, L"\\appdata\\local\\temp\\");
+        int delta = isPkgOrTempCache ? 40 : 35;
+        sOwn += delta;
+        cand.reasons.push_back({"own", "strict_scratch_zone", delta, "位于系统临时区、缓存区或包管理存储目录"});
     } else if (matchesProcAffinity && !isPersonal && !isAgentCfg) {
         sOwn += 35;
         cand.reasons.push_back({"own", "process_self_dir", 35, "命中当前进程自身隐藏或配置目录"});
@@ -647,8 +655,9 @@ NoiseCandidate NoiseDetector::EvaluateLocked(PathRecord& rec, uint64_t nowMs)
         sName += 35;
         cand.reasons.push_back({"name", "os_metadata_object", 35, "NTFS 内核元数据或回收站系统对象"});
     } else if (IsEphemeralExt(ext, fileNameLower)) {
-        sName += 30;
-        cand.reasons.push_back({"name", "ephemeral_extension", 30, "临时、锁、日志或编译产物后缀"});
+        int ephDelta = inStrictScratch ? 35 : 30;
+        sName += ephDelta;
+        cand.reasons.push_back({"name", "ephemeral_extension", ephDelta, "临时、锁、日志或编译产物后缀"});
     } else if (fileNameLower.size() > 1 && fileNameLower[0] == L'.' &&
                !isPersonal && !isAgentCfg) {
         sName += 20;
@@ -660,8 +669,9 @@ NoiseCandidate NoiseDetector::EvaluateLocked(PathRecord& rec, uint64_t nowMs)
     }
 
     if (LooksLikeRandomTempName(fileNameLower) && !IsMeaningfulUserExt(ext)) {
-        sName += 15;
-        cand.reasons.push_back({"name", "random_temp_name", 15, "随机哈希或临时命名模式"});
+        int rndDelta = inStrictScratch ? 35 : 15;
+        sName += rndDelta;
+        cand.reasons.push_back({"name", "random_temp_name", rndDelta, "随机哈希或临时命名模式"});
     }
     sName = std::max(-20, std::min(35, sName));
 
