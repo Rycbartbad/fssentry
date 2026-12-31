@@ -215,11 +215,16 @@ RpcResponse SentryService::HandleVersionDiff(const RpcRequest& req)
 
     std::vector<uint8_t> newData;
     std::string newLabel;
+    bool workingDeleted = false;
     if (toStr == "working") {
         if (!backend_.ReadWorkingFile(path, newData)) {
-            return RpcResponse::Error(req.id, -32004, "Working file not found");
+            // 磁盘上的原文件已被删除（例如 Remove-Item）：按空文件做对比，展示被删内容便于一键恢复
+            workingDeleted = true;
+            newData.clear();
+            newLabel = "working (deleted)";
+        } else {
+            newLabel = "working";
         }
-        newLabel = "working";
     } else {
         bool toOk = false;
         int toVer = req.GetInt("to", -1, &toOk);
@@ -240,6 +245,7 @@ RpcResponse SentryService::HandleVersionDiff(const RpcRequest& req)
     oss << "{\"path\":" << JsonQuote(path)
         << ",\"is_binary\":" << (diff.isBinary ? "true" : "false")
         << ",\"truncated\":" << (diff.truncated ? "true" : "false")
+        << ",\"working_deleted\":" << (workingDeleted ? "true" : "false")
         << ",\"added\":" << diff.addedLines
         << ",\"removed\":" << diff.removedLines
         << ",\"unified\":" << JsonQuote(unified)

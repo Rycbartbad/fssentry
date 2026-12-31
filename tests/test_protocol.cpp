@@ -130,6 +130,10 @@ public:
         return pids_;
     }
 
+    void DeleteWorkingForTest(const std::string& path) {
+        working_.erase(path);
+    }
+
 private:
     std::map<std::string, std::vector<std::vector<uint8_t>>> versions_;
     std::map<std::string, std::vector<uint8_t>> working_;
@@ -259,9 +263,19 @@ static void TestRpcAndSentryService() {
     std::string diffResp = dispatcher.DispatchRaw(
         R"({"jsonrpc":"2.0","id":"3","token":"secret-token-123","method":"version.diff","params":{"path":"D:\\app\\main.cpp","from":0,"to":"working"}})"
     );
+    TEST_CHECK(diffResp.find("\"working_deleted\":false") != std::string::npos);
     TEST_CHECK(diffResp.find("\"added\":2") != std::string::npos);
     TEST_CHECK(diffResp.find("\"removed\":1") != std::string::npos);
     TEST_CHECK(diffResp.find("\"hunks\":[") != std::string::npos);
+
+    // 3b. version.diff when working file was deleted from disk
+    backend.DeleteWorkingForTest("D:\\app\\main.cpp");
+    std::string delDiffResp = dispatcher.DispatchRaw(
+        R"({"jsonrpc":"2.0","id":"3b","token":"secret-token-123","method":"version.diff","params":{"path":"D:\\app\\main.cpp","from":0,"to":"working"}})"
+    );
+    TEST_CHECK(delDiffResp.find("\"working_deleted\":true") != std::string::npos);
+    TEST_CHECK(delDiffResp.find("\"removed\":3") != std::string::npos);
+    TEST_CHECK(delDiffResp.find("\"added\":0") != std::string::npos);
 
     // 4. version.restore broadcasts branch.changed event
     std::string restoreResp = dispatcher.DispatchRaw(

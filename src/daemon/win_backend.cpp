@@ -280,6 +280,12 @@ RestoreResult WinSentryBackend::RestoreVersion(const std::string& path, int vers
         store_.DeleteVersions(wpath, version + 1);
     }
 
+    // 若原文件所在目录已被一并删除（如 Remove-Item -Recurse），恢复前先重建父目录
+    auto slashPos = wpath.find_last_of(L"\\/");
+    if (slashPos != std::wstring::npos && slashPos > 2) {
+        EnsureDir(wpath.substr(0, slashPos));
+    }
+
     if (!store_.RestoreToFile(wpath, version, wpath)) {
         return {false, -1, createdBranch, "Failed to write restored file"};
     }

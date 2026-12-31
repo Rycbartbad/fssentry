@@ -569,8 +569,10 @@ window.__ModuleLoader__.load({
         // 实时事件与进程
         var evsSt = React.useState([]);
         var events = evsSt[0], setEvents = evsSt[1];
-        var evTypeSt = React.useState("io_all");
+        var evTypeSt = React.useState("all");
         var evTypeFilter = evTypeSt[0], setEvTypeFilter = evTypeSt[1];
+        var showCloseSt = React.useState(false);
+        var showCloseEvents = showCloseSt[0], setShowCloseEvents = showCloseSt[1];
         var pickerOpenSt = React.useState(false);
         var pickerOpen = pickerOpenSt[0], setPickerOpen = pickerOpenSt[1];
         var runningSt = React.useState([]);
@@ -692,6 +694,20 @@ window.__ModuleLoader__.load({
               (selectedBranch ? "&branch=" + encodeURIComponent(selectedBranch) : "");
             req = apiGet("/api/diff?" + q).then(function (diff) {
               if (!cancelled) setViewer({ loading: false, diff: diff, show: null, error: "" });
+            }).catch(function (err) {
+              // 兼容旧版守护进程：磁盘原文件已被删除时自动降级展示该快照原文，不报错误红字
+              if (!cancelled && /Working file not found|-32004/i.test(String(err && err.message || ""))) {
+                var qsFallback =
+                  "path=" + encodeURIComponent(selectedFile) +
+                  "&version=" + encodeURIComponent(String(fromV)) +
+                  (selectedBranch ? "&branch=" + encodeURIComponent(selectedBranch) : "");
+                return apiGet("/api/show?" + qsFallback).then(function (show) {
+                  if (!cancelled) {
+                    setViewer({ loading: false, diff: null, show: Object.assign({ working_deleted: true }, show), error: "" });
+                  }
+                });
+              }
+              throw err;
             });
           } else {
             var qs =
@@ -847,14 +863,12 @@ window.__ModuleLoader__.load({
         var visibleEvents = React.useMemo(function () {
           return events.filter(function (e) {
             var op = Number(e.opcode);
-            if (evTypeFilter === "io_all") {
-              // 展示 WRITE/READ/CREATE/DELETE/RENAME/SETINFO 与快照/分支/进程事件，默认隐藏噪声自动静音与无意义 CLEANUP/CLOSE
+            if (evTypeFilter === "all") {
               if (e.type === "noise.auto_muted") return false;
-              if (e.type === "io.event") return op !== 65 && op !== 66;
+              if (e.type === "io.event" && !showCloseEvents && (op === 65 || op === 66)) return false;
               return true;
             }
             if (evTypeFilter === "write") {
-              if (e.type === "snapshot.created" || e.type === "branch.changed") return true;
               return e.type === "io.event" && (op === 64 || op === 68 || op === 69 || op === 70 || op === 71);
             }
             if (evTypeFilter === "read") {
@@ -862,10 +876,9 @@ window.__ModuleLoader__.load({
             }
             if (evTypeFilter === "snapshot") return e.type === "snapshot.created" || e.type === "branch.changed";
             if (evTypeFilter === "noise") return e.type && e.type.indexOf("noise.") === 0;
-            if (evTypeFilter === "raw_all") return true;
             return true;
           });
-        }, [events, evTypeFilter]);
+        }, [events, evTypeFilter, showCloseEvents]);
 
         var pids = (status.data && status.data.monitored_pids) || [];
         var processTree = React.useMemo(function () {
@@ -1033,11 +1046,34 @@ window.__ModuleLoader__.load({
           if (viewer.error) return h("div", { className: "fss-empty" }, "加载失败: " + viewer.error);
 
           if (viewMode === "diff" && viewer.diff) {
-            if (viewer.diff.is_binary) return h("div", { className: "fss-empty" }, "二进制文件，不支持文本行级对比");
-            if (!viewer.diff.hunks || viewer.diff.hunks.length === 0) {
-              return h("div", { className: "fss-empty" }, "所选两个版本内容一致，无差异");
+            var deletedBanner = viewer.diff.working_deleted
+              ? h(
+                  "div",
+                  { className: "fss-strip warn", style: { borderRadius: 6, marginBottom: 12, border: "1px solid rgba(180,83,9,0.2)" } },
+                  h("span", null, "磁盘上的原文件已被删除 — 下方为快照 v" + (diffFrom !== null ? diffFrom : selectedVersion) + " 的被删内容，点击右上角「恢复到 v" + selectedVersion + "」即可一键还原。")
+                )
+              : null;
+            if (viewer.diff.is_binary) {
+              return h(
+                "div",
+                null,
+                deletedBanner,
+                h("div", { className: "fss-empty" }, viewer.diff.working_deleted ? "二进制原文件已从磁盘删除，点击右上角「恢复到 v" + selectedVersion + "」即可还原" : "二进制文件，不支持文本行级对比")
+              );
             }
-            return viewer.diff.hunks.map(function (hk, idx) {
+            if (!viewer.diff.hunks || viewer.diff.hunks.length === 0) {
+              return h(
+                "div",
+                null,
+                deletedBanner,
+                h("div", { className: "fss-empty" }, viewer.diff.working_deleted ? "原文件已从磁盘删除，且快照内容为空（0 字节）" : "所选两个版本内容一致，无差异")
+              );
+            }
+            return h(
+              "div",
+              null,
+              deletedBanner,
+              viewer.diff.hunks.map(function (hk, idx) {
               return h(
                 "div",
                 { key: idx, className: "fss-hunk" },
@@ -1067,12 +1103,22 @@ window.__ModuleLoader__.load({
                   )
                 )
               );
-            });
+            })
+            );
           }
 
-          if (viewMode === "show" && viewer.show) {
-            if (viewer.show.is_binary) return h("div", { className: "fss-empty" }, "二进制文件（" + formatBytes(viewer.show.size) + "）");
-            return h("pre", { className: "fss-pre" }, viewer.show.content || "");
+          if (viewer.show) {
+            var showDeletedBanner = viewer.show.working_deleted
+              ? h(
+                  "div",
+                  { className: "fss-strip warn", style: { borderRadius: 6, marginBottom: 12, border: "1px solid rgba(180,83,9,0.2)" } },
+                  h("span", null, "磁盘上的原文件已被删除 — 以下展示快照内容，点击右上角「恢复到 v" + selectedVersion + "」即可还原。")
+                )
+              : null;
+            if (viewer.show.is_binary) {
+              return h("div", null, showDeletedBanner, h("div", { className: "fss-empty" }, "二进制文件（" + formatBytes(viewer.show.size) + "）"));
+            }
+            return h("div", null, showDeletedBanner, h("pre", { className: "fss-pre" }, viewer.show.content || ""));
           }
           return null;
         };
@@ -1835,12 +1881,11 @@ window.__ModuleLoader__.load({
 
         /* ── Tab 3: 可读应用进程树 + 傻瓜式程序点选 + WRITE/READ 事件流 ── */
         var evFilters = [
-          { id: "io_all", label: "WRITE / READ" },
-          { id: "write", label: "写入与删除" },
-          { id: "read", label: "仅读取 (READ)" },
-          { id: "snapshot", label: "快照/分支" },
-          { id: "noise", label: "噪声与静音" },
-          { id: "raw_all", label: "全部含 CLOSE" }
+          { id: "all", label: "全部" },
+          { id: "write", label: "写入/删除" },
+          { id: "read", label: "读取" },
+          { id: "snapshot", label: "快照" },
+          { id: "noise", label: "噪声" }
         ];
 
         function formatEventMeta(ev) {
@@ -2055,7 +2100,23 @@ window.__ModuleLoader__.load({
                   );
                 })
               ),
-              h("button", { type: "button", className: "fss-btn sm", onClick: function () { setEvents([]); } }, "清空")
+              h(
+                "div",
+                { className: "fss-actions" },
+                evTypeFilter === "all"
+                  ? h(
+                      "button",
+                      {
+                        type: "button",
+                        className: "fss-btn sm" + (showCloseEvents ? " tonal" : ""),
+                        style: showCloseEvents ? undefined : { color: "var(--md-on-surface-variant)" },
+                        onClick: function () { setShowCloseEvents(function (v) { return !v; }); }
+                      },
+                      showCloseEvents ? "隐藏 CLOSE" : "显示 CLOSE"
+                    )
+                  : null,
+                h("button", { type: "button", className: "fss-btn sm", onClick: function () { setEvents([]); } }, "清空")
+              )
             ),
             h(
               "div",
