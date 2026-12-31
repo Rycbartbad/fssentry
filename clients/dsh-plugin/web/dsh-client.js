@@ -14,7 +14,7 @@ window.__ModuleLoader__.load({
     var h = React.createElement;
 
     var PANEL_ID = "fssentry";
-    var STYLE_ATTR = "data-fssentry-md3-calm-ui";
+    var STYLE_ID = "fssentry-dsh-ui-style";
     var MD3_CSS = [
       ".fss-root{",
       "  --md-seed:#3b5bdb;",
@@ -34,7 +34,7 @@ window.__ModuleLoader__.load({
       "  --md-red:#c5221f;--md-red-bg:rgba(197,34,31,0.09);",
       "  --md-amber:#b06000;--md-amber-bg:rgba(176,96,0,0.10);",
       "  --md-ease:cubic-bezier(0.2,0,0,1);",
-      "  display:flex;flex-direction:column;width:100%;height:100%;min-height:0;min-width:0;",
+      "  display:flex;flex-direction:column;flex:1 1 auto;width:100%;height:100%;min-height:0;min-width:0;",
       "  color:var(--md-on-surface);background:var(--md-surface);",
       "  font-family:'Roboto','Segoe UI','PingFang SC','Microsoft YaHei',system-ui,-apple-system,sans-serif;",
       "  font-size:13px;box-sizing:border-box;",
@@ -95,13 +95,13 @@ window.__ModuleLoader__.load({
       ".fss-strip.err{background:var(--md-red-bg);color:var(--md-red);}",
       ".fss-strip.warn{background:var(--md-amber-bg);color:var(--md-amber);}",
 
-      /* Clean Flat 2-Pane Split (Zero nested floating boxes) */
-      ".fss-body{flex:1;min-height:0;min-width:0;display:flex;overflow:hidden;}",
-      ".fss-rail{width:272px;flex-shrink:0;display:flex;flex-direction:column;min-height:0;background:var(--md-surface-low);border-right:1px solid var(--md-hairline);}",
+      /* Clean Flat 2-Pane Split (Explicit row direction, immune to HMR stale CSS) */
+      ".fss-body{flex:1 1 auto;min-height:0;min-width:0;display:flex;flex-direction:row;align-items:stretch;overflow:hidden;}",
+      ".fss-rail{width:280px;flex-shrink:0;display:flex;flex-direction:column;min-height:0;height:100%;background:var(--md-surface-low);border-right:1px solid var(--md-hairline);}",
       ".fss-rail-head{padding:12px 14px 10px;border-bottom:1px solid var(--md-hairline);display:flex;flex-direction:column;gap:8px;flex-shrink:0;}",
       ".fss-rail-scroll{flex:1;min-height:0;overflow-y:auto;padding:8px;}",
       ".fss-rail-foot{padding:8px 12px;border-top:1px solid var(--md-hairline);display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--md-on-surface-variant);flex-shrink:0;}",
-      ".fss-stage{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;background:var(--md-surface);}",
+      ".fss-stage{flex:1 1 auto;min-width:0;min-height:0;height:100%;display:flex;flex-direction:column;overflow:hidden;background:var(--md-surface);}",
 
       /* Flat Tree & Group Rows (Zero count pills!) */
       ".fss-row{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:8px;cursor:pointer;user-select:none;transition:background .12s var(--md-ease);min-width:0;}",
@@ -116,8 +116,8 @@ window.__ModuleLoader__.load({
       ".fss-children{margin-left:14px;padding-left:10px;border-left:1px solid var(--md-hairline);margin-top:2px;margin-bottom:4px;}",
       ".fss-section-lbl{font-size:11px;font-weight:600;letter-spacing:.03em;color:var(--md-on-surface-variant);padding:10px 10px 4px;text-transform:uppercase;}",
 
-      /* Calm Overview Landing (No visual bombardment on open) */
-      ".fss-overview{flex:1;min-height:0;overflow-y:auto;padding:36px 40px;max-width:860px;}",
+      /* Calm Overview Landing (Centered & balanced on ultrawide monitors) */
+      ".fss-overview{flex:1;min-height:0;overflow-y:auto;width:100%;max-width:960px;margin:0 auto;padding:40px 48px;}",
       ".fss-ov-head{margin-bottom:28px;}",
       ".fss-ov-title{margin:0 0 6px;font-size:22px;font-weight:500;letter-spacing:-0.015em;}",
       ".fss-ov-sub{font-size:13px;color:var(--md-on-surface-variant);}",
@@ -169,11 +169,22 @@ window.__ModuleLoader__.load({
     function ensureNativeStyles() {
       var doc = globalThis.document;
       if (!doc || !doc.head) return;
-      if (doc.querySelector("style[" + STYLE_ATTR + "]")) return;
-      var style = doc.createElement("style");
-      style.setAttribute(STYLE_ATTR, "");
-      style.textContent = MD3_CSS;
-      doc.head.appendChild(style);
+      // 清理热重载可能残留的旧版本 <style> 标签，避免旧 CSS 规则（如旧 .fss-body flex-direction:column）污染当前布局
+      var legacy = doc.querySelectorAll(
+        "style[data-fssentry-native-ui],style[data-fssentry-native-ui-v2],style[data-fssentry-md3-ui],style[data-fssentry-md3-structured-ui],style[data-fssentry-md3-calm-ui]"
+      );
+      for (var i = 0; i < legacy.length; i++) {
+        if (legacy[i].parentNode) legacy[i].parentNode.removeChild(legacy[i]);
+      }
+      var style = doc.getElementById(STYLE_ID);
+      if (!style) {
+        style = doc.createElement("style");
+        style.id = STYLE_ID;
+        doc.head.appendChild(style);
+      }
+      if (style.textContent !== MD3_CSS) {
+        style.textContent = MD3_CSS;
+      }
     }
 
     function formatBytes(bytes) {
