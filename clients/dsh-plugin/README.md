@@ -28,7 +28,10 @@ Start-Service fssentryd
 ### 2. 在 DeepSeek Harness 中安装本插件
 
 ```powershell
-# 本地开发直连安装（无需构建步骤，Node.js >= 18 原生 ESM）
+# 直接从 GitHub 一键安装（免本地编译，Node.js >= 18 原生 ESM）
+dsh plugin --profile web add "github:Rycbartbad/fssentry#v0.5.0"
+
+# 或本地开发直连安装
 dsh plugin --profile web add "link:D:\Antigravity Workspace\fssentry\clients\dsh-plugin"
 ```
 

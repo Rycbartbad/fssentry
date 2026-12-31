@@ -51,8 +51,8 @@ Start-Service fssentryd
 # Query via unprivileged thin CLI (standard user)
 .\build\Release\fssentry-cli.exe status
 
-# Connect DeepSeek Harness plugin (clients/dsh-plugin)
-dsh plugin --profile web add "link:D:\Antigravity Workspace\fssentry\clients\dsh-plugin"
+# Connect DeepSeek Harness plugin directly from GitHub (no local build required)
+dsh plugin --profile web add "github:Rycbartbad/fssentry#v0.5.0"
 ```
 
 ## Project Layout
