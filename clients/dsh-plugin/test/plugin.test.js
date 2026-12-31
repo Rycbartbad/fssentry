@@ -357,13 +357,14 @@ test('Cordis apply(ctx, config) auto-registers PID, registers tools, forwards ev
   }
 });
 
-test('Cordis apply mounts directly onto host ctx.web.register & ctx.slots.register when available', async () => {
+test('Cordis apply supports DSH Desktop sidebarRightTabs two-phase slot registration & ctx.web', async () => {
   const pipeName = `\\\\.\\pipe\\dsh_fssentry_hostweb_test_${process.pid}_${Date.now()}`;
   const token = 'host-web-tok';
   const mock = await startMockFssentryPipeServer(pipeName, token);
 
   try {
     const webRoutes = [];
+    const rightTabs = [];
     const slotEntries = [];
     const listeners = new Map();
     const ctx = {
@@ -377,6 +378,12 @@ test('Cordis apply mounts directly onto host ctx.web.register & ctx.slots.regist
       web: {
         register(route) {
           webRoutes.push(route);
+          return () => {};
+        },
+      },
+      sidebarRightTabs: {
+        register(def) {
+          rightTabs.push(def);
           return () => {};
         },
       },
@@ -402,8 +409,12 @@ test('Cordis apply mounts directly onto host ctx.web.register & ctx.slots.regist
     assert.equal(webRoutes.length, 1);
     assert.equal(webRoutes[0].kind, 'prefix');
     assert.equal(webRoutes[0].path, '/plugins/fssentry');
+    assert.equal(rightTabs.length, 1);
+    assert.equal(rightTabs[0].id, 'fssentry');
+    assert.equal(rightTabs[0].title(), '文件快照');
     assert.equal(slotEntries.length, 1);
-    assert.equal(slotEntries[0].slot, 'sidebar:panels');
+    assert.deepEqual(slotEntries[0].slot, { name: 'sidebar.right.pane.tab', key: 'fssentry' });
+    assert.equal(slotEntries[0].entry.embedUrl, '/plugins/fssentry/?embed=1');
     assert.equal(api.getUiUrl(), '/plugins/fssentry/');
 
     for (const fn of listeners.get('dispose') || []) {
@@ -414,7 +425,7 @@ test('Cordis apply mounts directly onto host ctx.web.register & ctx.slots.regist
   }
 });
 
-test('startStandaloneWebServer serves static JS/CSS and handles restore POST cleanly', async () => {
+test('startStandaloneWebServer serves DSH-styled CSS (--dsw-alias-*) and handles restore POST cleanly', async () => {
   const pipeName = `\\\\.\\pipe\\dsh_fssentry_web_test_${process.pid}_${Date.now()}`;
   const token = 'web-tok';
   const mock = await startMockFssentryPipeServer(pipeName, token);
@@ -424,6 +435,9 @@ test('startStandaloneWebServer serves static JS/CSS and handles restore POST cle
   try {
     const cssRes = await fetch(`${web.url}/styles.css`);
     assert.equal(cssRes.status, 200);
+    const cssText = await cssRes.text();
+    assert.match(cssText, /--dsw-alias-bg-base/);
+    assert.match(cssText, /#4d6bfe/);
     const jsRes = await fetch(`${web.url}/app.js`);
     assert.equal(jsRes.status, 200);
 

@@ -111,17 +111,43 @@ export function apply(ctx, rawConfig = {}) {
       logger.info(`已挂载 fssentry 可视化控制台路由: ${activeUiUrl}`);
     }
 
+    // 遵循 @deepseek-ai/dsh-client-ui-sidebar-right 两阶段注册协议（兼容桌面端右侧停靠栏与旧版槽位）
+    const slotUrl = activeUiUrl || `http://${config.uiHost}:${config.uiPort}/`;
+    if (ctx?.sidebarRightTabs?.register) {
+      const dTab = ctx.sidebarRightTabs.register({
+        id: 'fssentry',
+        kind: 'fssentry',
+        priority: 50,
+        canOpen: (address) => !address || String(address).startsWith('fssentry:'),
+        title: () => '文件快照',
+        guide: {
+          order: 30,
+          title: '文件快照与回滚 (fssentry)',
+          description: '查看内核级 ETW 文件版本、行级 Diff、分支切换与自动噪声治理',
+          glyph: 'history',
+        },
+      });
+      if (typeof dTab === 'function') disposers.push(dTab);
+    }
+
     if (ctx?.slots?.register) {
-      const slotUrl = activeUiUrl || `http://${config.uiHost}:${config.uiPort}/`;
-      const maybeSlotDispose = ctx.slots.register('sidebar:panels', {
-        id: 'fssentry-panel',
-        title: 'fssentry 快照',
+      const panelEntry = {
+        id: 'fssentry',
+        title: '文件快照',
         icon: 'history',
         weight: 50,
         url: slotUrl,
-      });
-      if (typeof maybeSlotDispose === 'function') {
-        disposers.push(maybeSlotDispose);
+        embedUrl: `${slotUrl}${slotUrl.includes('?') ? '&' : '?'}embed=1`,
+      };
+      if (ctx?.sidebarRightTabs?.register) {
+        const dPane = ctx.slots.register(
+          { name: 'sidebar.right.pane.tab', key: 'fssentry' },
+          panelEntry,
+        );
+        if (typeof dPane === 'function') disposers.push(dPane);
+      } else {
+        const dLegacy = ctx.slots.register('sidebar:panels', panelEntry);
+        if (typeof dLegacy === 'function') disposers.push(dLegacy);
       }
     }
   }

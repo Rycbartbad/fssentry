@@ -25,22 +25,24 @@ Start-Service fssentryd
 .\build\Release\fssentryd.exe --uninstall-service
 ```
 
-### 2. 在 DeepSeek Harness 中安装本插件
+### 2. 在 DeepSeek Harness 桌面端 / Web 端安装本插件
 
 ```powershell
-# 直接从 GitHub 一键安装（免本地编译，内置可视化 Web 控制台）
-dsh plugin --profile web add "github:Rycbartbad/fssentry#v0.6.0"
+# DeepSeek Harness 桌面端（推荐）
+dsh plugin --profile desktop add "github:Rycbartbad/fssentry#v0.6.1"
+
+# 或 Web 端 profile
+dsh plugin --profile web add "github:Rycbartbad/fssentry#v0.6.1"
 
 # 或本地开发直连安装
-dsh plugin --profile web add "link:D:\Antigravity Workspace\fssentry\clients\dsh-plugin"
+dsh plugin --profile desktop add "link:D:\Antigravity Workspace\fssentry\clients\dsh-plugin"
 ```
 
-### 3. 打开可视化 Web 控制台
+### 3. 原版 DSH 桌面端风格可视化控制台
 
-安装并重启 DSH 后，控制台会自动就绪：
-- 若当前 DSH 版本暴露 `ctx.web`，将直接挂载至 DSH 服务下的 **`/plugins/fssentry/`**（并在侧边栏注册 `fssentry 快照` 面板）；
-- 否则自动在本地回环地址启动 **`http://127.0.0.1:47291`**（仅本机可访问，内置跨站 Origin 校验）；
-- 也可以随时在任意终端独立启动：`npm run ui`（或 `node clients/dsh-plugin/src/cli-ui.js`）。
+界面遵循 DeepSeek Harness 原版设计语言（优先继承宿主 `--dsw-alias-*` 令牌，内置原版浅色 / 柔和深灰 / 跟随系统三态切换、56px 可折叠左侧栏与品牌蓝 `#4d6bfe`）：
+- **右侧停靠栏原生集成**：实现 `@deepseek-ai/dsh-client-ui-sidebar-right` 两阶段注册（`ctx.sidebarRightTabs` + `sidebar.right.pane.tab`），并自动将宿主桌面端主题同步到嵌入面板（`?embed=1` 紧凑模式）；
+- **自动挂载路由 / 本地访问**：若宿主暴露 `ctx.web`，自动挂载至 **`/plugins/fssentry/`**；否则自动在 **`http://127.0.0.1:47291`** 启动控制台（也可通过 `npm run ui` 随时独立打开）。
 
 可视化控制台提供三大模块：
 1. **快照与对比**：左侧搜索已追踪文件 → 中间查看版本时间线与分支（支持切换/删除分支）→ 右侧行级高亮 Diff / 原文预览 / 一键恢复到任意历史版本；

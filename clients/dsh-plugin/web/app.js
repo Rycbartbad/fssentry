@@ -4,6 +4,61 @@
  */
 
 const API_BASE = window.location.pathname.replace(/\/(?:index\.html)?$/, '');
+const URL_PARAMS = new URLSearchParams(window.location.search);
+
+const THEME_CYCLE = ['system', 'light', 'dark'];
+const THEME_LABELS = {
+  system: '外观：跟随系统',
+  light: '外观：浅色',
+  dark: '外观：深色',
+};
+
+function applyTheme(mode) {
+  const valid = THEME_CYCLE.includes(mode) ? mode : 'system';
+  document.documentElement.setAttribute('data-theme', valid);
+  const label = document.getElementById('theme-label');
+  if (label) label.textContent = THEME_LABELS[valid];
+  try {
+    localStorage.setItem('fssentry.theme', valid);
+  } catch {
+    // ignore storage errors in restricted iframes
+  }
+}
+
+function initAppearanceAndEmbed() {
+  // 嵌入式右侧停靠栏模式（由 dsh-slot.js 传入 ?embed=1&theme=light|dark）
+  if (URL_PARAMS.get('embed') === '1') {
+    document.getElementById('dsh-frame')?.classList.add('embedded');
+  }
+  const paramTheme = URL_PARAMS.get('theme');
+  if (paramTheme === 'light' || paramTheme === 'dark' || paramTheme === 'system') {
+    applyTheme(paramTheme);
+  } else {
+    try {
+      applyTheme(localStorage.getItem('fssentry.theme') || 'system');
+    } catch {
+      applyTheme('system');
+    }
+  }
+
+  // 监听来自 DSH 桌面端宿主窗口的实时主题与 --dsw-alias-* CSS 变量同步消息
+  window.addEventListener('message', (event) => {
+    const data = event.data;
+    if (!data || typeof data !== 'object') return;
+    if (data.type === 'dsh:theme-sync') {
+      if (data.theme === 'light' || data.theme === 'dark' || data.theme === 'system') {
+        applyTheme(data.theme);
+      }
+      if (data.tokens && typeof data.tokens === 'object') {
+        for (const [key, val] of Object.entries(data.tokens)) {
+          if (key.startsWith('--dsw-') && typeof val === 'string' && val.trim()) {
+            document.documentElement.style.setProperty(key, val);
+          }
+        }
+      }
+    }
+  });
+}
 
 const state = {
   status: null,
@@ -103,15 +158,15 @@ async function refreshStatus() {
   try {
     const st = await apiGet('/api/status');
     state.status = st;
-    pill.className = 'status-pill online';
+    pill.className = 'status-card online';
     txt.textContent = '已连接 fssentryd';
     $('meta-repo').textContent = st.repo_path || '—';
-    $('meta-policy').textContent = `上限 ${st.max_versions} 版 / 压缩保留 ${st.rebase_keep} 版`;
+    $('meta-policy').textContent = `上限 ${st.max_versions} 版 · 压缩保留 ${st.rebase_keep} 版`;
     $('pid-count').textContent = String((st.monitored_pids || []).length);
     renderPidModalList();
   } catch (err) {
     state.status = null;
-    pill.className = 'status-pill offline';
+    pill.className = 'status-card offline';
     txt.textContent = '未连接 fssentryd';
     $('meta-repo').textContent = err.message;
   }
@@ -198,7 +253,7 @@ function renderFiles() {
         <div class="file-item ${active}" data-path="${escapeHtml(f.path)}">
           <div class="file-item-top">
             <span class="file-name" title="${escapeHtml(f.path)}">${escapeHtml(name)}</span>
-            <span class="badge">${f.version_count}v</span>
+            <span class="ver-pill">${f.version_count}v</span>
           </div>
           <div class="file-dir" title="${escapeHtml(dir)}">${escapeHtml(dir)}</div>
         </div>
@@ -234,8 +289,8 @@ function renderBranches() {
         <div class="branch-chip ${active}">
           <span class="branch-name" data-branch="${escapeHtml(b)}" title="${escapeHtml(b)}">${escapeHtml(b)}</span>
           <span class="branch-actions">
-            <button class="btn btn-sm btn-ghost" data-act="switch" data-branch="${escapeHtml(b)}">切换</button>
-            <button class="btn btn-sm btn-danger" data-act="del" data-branch="${escapeHtml(b)}">删</button>
+            <button class="btn btn-sm btn-soft" data-act="switch" data-branch="${escapeHtml(b)}">切换</button>
+            <button class="btn btn-sm btn-danger-ghost" data-act="del" data-branch="${escapeHtml(b)}">删</button>
           </span>
         </div>
       `;
@@ -293,7 +348,7 @@ function renderVersions() {
         <div class="version-item ${active}" data-ver="${v.version}">
           <div class="ver-top">
             <span>v${v.version}</span>
-            <span class="badge">${formatBytes(v.file_size)}</span>
+            <span class="ver-pill">${formatBytes(v.file_size)}</span>
           </div>
           <div class="ver-meta">${escapeHtml(formatTimestamp(v.timestamp))}</div>
         </div>
@@ -436,7 +491,7 @@ function renderNoise() {
         : `
             <button class="btn btn-sm btn-success" data-act="accept" data-id="${escapeHtml(c.id)}">采纳</button>
             <button class="btn btn-sm btn-warn" data-act="accept-purge" data-id="${escapeHtml(c.id)}">采纳并清理快照</button>
-            <button class="btn btn-sm btn-ghost" data-act="dismiss" data-id="${escapeHtml(c.id)}">放行</button>
+            <button class="btn btn-sm btn-soft" data-act="dismiss" data-id="${escapeHtml(c.id)}">放行</button>
           `;
 
       return `
@@ -508,7 +563,7 @@ function renderEvents() {
       const clickable = ev.path && ev.type === 'snapshot.created' ? 'clickable' : '';
       return `
         <div class="event-row ${clickable}" data-path="${escapeHtml(ev.path || '')}">
-          <span class="muted">${formatClock(ev.timestamp || ev._receivedAt)}</span>
+          <span class="event-time">${formatClock(ev.timestamp || ev._receivedAt)}</span>
           <span class="event-type ${escapeHtml(prefix)}">${escapeHtml(ev.type)}</span>
           <span title="${escapeHtml(summary)}">${escapeHtml(summary)}</span>
         </div>
@@ -536,7 +591,7 @@ function renderPidModalList() {
       (pid) => `
       <span class="pid-chip">
         <span>${pid}</span>
-        <button class="btn-icon" data-rm-pid="${pid}" title="移出监控">✕</button>
+        <button class="icon-btn" data-rm-pid="${pid}" title="移出监控">✕</button>
       </span>
     `,
     )
@@ -563,12 +618,12 @@ function connectSse() {
 
   es.onopen = () => {
     sseEl.textContent = '实时订阅中';
-    sseEl.className = 'sse-state ok';
+    sseEl.className = 'sse-pill ok';
   };
 
   es.onerror = () => {
     sseEl.textContent = '重连中…';
-    sseEl.className = 'sse-state err';
+    sseEl.className = 'sse-pill err';
   };
 
   es.onmessage = (msg) => {
@@ -602,10 +657,12 @@ function connectSse() {
 // ── 事件绑定与初始化 ──────────────────────────────────────────
 
 function switchTab(tabName) {
-  document.querySelectorAll('.tab').forEach((t) => {
+  document.querySelectorAll('[data-tab]').forEach((t) => {
     const active = t.dataset.tab === tabName;
     t.classList.toggle('active', active);
-    t.setAttribute('aria-selected', String(active));
+    if (t.getAttribute('role') === 'tab') {
+      t.setAttribute('aria-selected', String(active));
+    }
   });
   document.querySelectorAll('.tab-panel').forEach((p) => {
     p.classList.toggle('active', p.id === `panel-${tabName}`);
@@ -613,8 +670,18 @@ function switchTab(tabName) {
 }
 
 function bindUi() {
-  document.querySelectorAll('.tab').forEach((btn) => {
+  document.querySelectorAll('[data-tab]').forEach((btn) => {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  });
+
+  $('btn-collapse-sidebar')?.addEventListener('click', () => {
+    $('dsh-sidebar')?.classList.toggle('collapsed');
+  });
+
+  $('btn-theme')?.addEventListener('click', () => {
+    const cur = document.documentElement.getAttribute('data-theme') || 'system';
+    const next = THEME_CYCLE[(THEME_CYCLE.indexOf(cur) + 1) % THEME_CYCLE.length];
+    applyTheme(next);
   });
 
   $('file-search').addEventListener('input', (e) => {
@@ -756,6 +823,7 @@ function bindUi() {
 }
 
 async function boot() {
+  initAppearanceAndEmbed();
   bindUi();
   connectSse();
   await Promise.all([refreshStatus(), refreshFiles(), refreshNoise()]);

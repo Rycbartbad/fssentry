@@ -51,8 +51,10 @@ Start-Service fssentryd
 # Query via unprivileged thin CLI (standard user)
 .\build\Release\fssentry-cli.exe status
 
-# Connect DeepSeek Harness plugin directly from GitHub (includes visual Web UI at /plugins/fssentry or http://127.0.0.1:47291)
-dsh plugin --profile web add "github:Rycbartbad/fssentry#v0.6.0"
+# Connect DeepSeek Harness Desktop / Web plugin directly from GitHub (native DSH theme UI)
+dsh plugin --profile desktop add "github:Rycbartbad/fssentry#v0.6.1"
+# Or for web profile:
+# dsh plugin --profile web add "github:Rycbartbad/fssentry#v0.6.1"
 ```
 
 ## Project Layout

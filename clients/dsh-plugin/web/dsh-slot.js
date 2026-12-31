@@ -1,39 +1,151 @@
 /**
  * @file dsh-slot.js
- * @description DeepSeek Harness 客户端侧边栏/面板 Slot 挂载入口（框架无关 Web Component / iframe 嵌入）
+ * @description DeepSeek Harness 桌面端右侧停靠栏（@deepseek-ai/dsh-client-ui-sidebar-right）挂载模块
+ *              实现两阶段注册（ctx.sidebarRightTabs + sidebar.right.pane.tab），并实时同步宿主 --dsw-alias-* 主题令牌
  */
 
+const DSW_SYNC_TOKENS = [
+  '--dsw-alias-bg-base',
+  '--dsw-alias-bg-sidebar',
+  '--dsw-alias-bg-subtle',
+  '--dsw-alias-bg-elevated',
+  '--dsw-alias-bg-hover',
+  '--dsw-alias-bg-selected',
+  '--dsw-alias-border-l1',
+  '--dsw-alias-border-l2',
+  '--dsw-alias-text-primary',
+  '--dsw-alias-text-secondary',
+  '--dsw-alias-text-tertiary',
+  '--dsw-alias-brand-primary',
+  '--dsw-alias-brand-hover',
+  '--dsw-alias-brand-soft',
+];
+
+function readHostThemeSnapshot() {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return { theme: 'system', tokens: {} };
+  }
+  const root = document.documentElement;
+  const computed = window.getComputedStyle(root);
+  const rawTheme =
+    root.getAttribute('data-theme') ||
+    root.getAttribute('data-color-scheme') ||
+    (root.classList.contains('dark') ? 'dark' : '') ||
+    (computed.colorScheme === 'dark' ? 'dark' : computed.colorScheme === 'light' ? 'light' : 'system');
+
+  const tokens = {};
+  for (const key of DSW_SYNC_TOKENS) {
+    const val = computed.getPropertyValue(key).trim();
+    if (val) tokens[key] = val;
+  }
+  return { theme: rawTheme || 'system', tokens };
+}
+
+function buildEmbedUrl(baseUrl, theme) {
+  const sep = baseUrl.includes('?') ? '&' : '?';
+  return `${baseUrl}${sep}embed=1&theme=${encodeURIComponent(theme || 'system')}`;
+}
+
+/**
+ * 创建与 DSH 桌面端主题实时同步的嵌入式面板 DOM 节点
+ * @param {string} [uiUrl='/plugins/fssentry/']
+ */
 export function createFssentryPanelElement(uiUrl = '/plugins/fssentry/') {
   const container = document.createElement('div');
-  container.style.cssText = 'width:100%;height:100%;display:flex;flex-direction:column;background:#0d1117;';
+  container.style.cssText =
+    'width:100%;height:100%;display:flex;flex-direction:column;background:var(--dsw-alias-bg-base, transparent);';
 
+  const initial = readHostThemeSnapshot();
   const iframe = document.createElement('iframe');
-  iframe.src = uiUrl;
-  iframe.title = 'fssentry Snapshot & Noise Console';
-  iframe.style.cssText = 'width:100%;height:100%;border:0;flex:1;';
+  iframe.src = buildEmbedUrl(uiUrl, initial.theme);
+  iframe.title = 'fssentry 文件快照控制台';
+  iframe.style.cssText = 'width:100%;height:100%;border:0;flex:1;background:transparent;';
+
+  const syncTheme = () => {
+    try {
+      const snap = readHostThemeSnapshot();
+      iframe.contentWindow?.postMessage({ type: 'dsh:theme-sync', ...snap }, '*');
+    } catch {
+      // ignore cross-origin postMessage restrictions
+    }
+  };
+
+  iframe.addEventListener('load', syncTheme);
+
+  let observer = null;
+  if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') {
+    observer = new MutationObserver(syncTheme);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme', 'data-color-scheme', 'class', 'style'],
+    });
+  }
+
   container.appendChild(iframe);
+  container.dispose = () => {
+    observer?.disconnect();
+  };
   return container;
 }
 
 /**
- * 供 DSH 客户端槽位系统（dsh-client-ui-slots）调用的激活函数
+ * 供 DSH 桌面端客户端上下文调用的两阶段面板激活函数
  * @param {any} ctx
- * @param {{ uiUrl?: string, slot?: string, weight?: number }} [options]
+ * @param {{ uiUrl?: string, priority?: number }} [options]
  */
 export function activate(ctx, options = {}) {
   const uiUrl = options.uiUrl || '/plugins/fssentry/';
-  const slot = options.slot || 'sidebar:panels';
-  const weight = options.weight ?? 50;
+  const priority = options.priority ?? 50;
+  const disposers = [];
 
-  if (ctx?.slots?.register) {
-    return ctx.slots.register(slot, {
-      id: 'fssentry-panel',
-      title: 'fssentry 快照',
-      icon: 'history',
-      weight,
-      url: uiUrl,
-      render: () => createFssentryPanelElement(uiUrl),
+  // Phase 1: 注册右侧栏 Tab 元数据（显示在 DSH 桌面端右侧栏引导页与标签头）
+  if (ctx?.sidebarRightTabs?.register) {
+    const d1 = ctx.sidebarRightTabs.register({
+      id: 'fssentry',
+      kind: 'fssentry',
+      priority,
+      canOpen: (address) => !address || String(address).startsWith('fssentry:'),
+      title: () => '文件快照',
+      guide: {
+        order: 30,
+        title: '文件快照与回滚 (fssentry)',
+        description: '查看内核级 ETW 文件版本、行级 Diff、分支切换与自动噪声治理',
+        glyph: 'history',
+      },
     });
+    if (typeof d1 === 'function') disposers.push(d1);
   }
-  return undefined;
+
+  // Phase 2: 注册右侧栏 Keyed Slot 内容体（sidebar.right.pane.tab -> key: 'fssentry'）
+  if (ctx?.slots?.register) {
+    const panelRenderer = () => createFssentryPanelElement(uiUrl);
+    try {
+      const d2 = ctx.slots.register(
+        { name: 'sidebar.right.pane.tab', key: 'fssentry' },
+        panelRenderer,
+      );
+      if (typeof d2 === 'function') disposers.push(d2);
+    } catch {
+      // 兼容旧版 string 槽位签名
+      const dFallback = ctx.slots.register('sidebar:panels', {
+        id: 'fssentry',
+        title: '文件快照',
+        icon: 'history',
+        weight: priority,
+        url: uiUrl,
+        render: panelRenderer,
+      });
+      if (typeof dFallback === 'function') disposers.push(dFallback);
+    }
+  }
+
+  return () => {
+    for (const d of disposers) {
+      try {
+        d();
+      } catch {
+        // ignore
+      }
+    }
+  };
 }
