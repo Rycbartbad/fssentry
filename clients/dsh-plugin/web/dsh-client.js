@@ -786,14 +786,18 @@ window.__ModuleLoader__.load({
           return noiseFiltered;
         }, [noiseFiltered, noiseGroups, noiseSelectedGroup]);
 
-        // 将同目录下的多条噪声候选自动折叠为一条汇总行，支持一键整组采纳/清理/放行，点击展开明细
+        // 将同目录（及同一临时/缓存根目录如 D:\tmp\*）下的多条噪声候选自动折叠为一条汇总行
         var foldedNoiseRows = React.useMemo(function () {
           var byDir = {};
           var order = [];
+          var scratchRootRe = /^(.+?\\(?:tmp|temp|__pycache__|code cache|gpucache|pnpm))\\.*$/i;
           for (var i = 0; i < visibleNoiseItems.length; i++) {
             var c = visibleNoiseItems[i];
             var raw = String(c.pattern || c.sample_path || "");
-            var dir = splitPath(raw.replace(/\\\*$/, "")).dir || raw;
+            var cleaned = raw.replace(/\\\*$/, "");
+            var dir = splitPath(cleaned).dir || cleaned;
+            var sm = dir.match(scratchRootRe);
+            if (sm && sm[1]) dir = sm[1];
             var key = (c.auto_muted ? "muted|" : "pending|") + dir.toLowerCase();
             if (!byDir[key]) {
               byDir[key] = {

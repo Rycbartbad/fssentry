@@ -105,7 +105,11 @@ static bool ContainsSubstr(const std::wstring& haystack, const std::wstring& nee
 
 static bool LooksLikeRandomTempName(const std::wstring& fileNameLower)
 {
-    if (fileNameLower.rfind(L"~rf", 0) == 0 || fileNameLower.rfind(L"tmp", 0) == 0) {
+    if (fileNameLower.rfind(L"~rf", 0) == 0 ||
+        fileNameLower.rfind(L"tmp", 0) == 0 ||
+        fileNameLower.rfind(L"_tmp", 0) == 0 ||
+        fileNameLower.rfind(L".tmp", 0) == 0 ||
+        ContainsSubstr(fileNameLower, L"hmr-clock-")) {
         return true;
     }
     int hexRun = 0;
@@ -665,10 +669,15 @@ NoiseCandidate NoiseDetector::EvaluateLocked(PathRecord& rec, uint64_t nowMs)
         cand.reasons.push_back({"name", "meaningful_user_ext", -20, "常见文档、代码或配置后缀"});
     }
 
-    if (LooksLikeRandomTempName(fileNameLower) && !IsMeaningfulUserExt(ext)) {
+    bool parentLooksTemp = (segs.size() >= 2 && LooksLikeRandomTempName(segs[segs.size() - 2]));
+    bool inTempRoot = ContainsSubstr(rec.normKey, L"\\tmp\\") || ContainsSubstr(rec.normKey, L"\\temp\\");
+
+    if ((LooksLikeRandomTempName(fileNameLower) || parentLooksTemp ||
+         (inTempRoot && ext.empty() && !isPersonal && !isAgentCfg)) &&
+        !IsMeaningfulUserExt(ext)) {
         int rndDelta = inStrictScratch ? 35 : 15;
         sName += rndDelta;
-        cand.reasons.push_back({"name", "random_temp_name", rndDelta, "随机哈希或临时命名模式"});
+        cand.reasons.push_back({"name", "random_temp_name", rndDelta, "随机哈希、临时目录探针或临时命名模式"});
     }
     sName = std::max(-20, std::min(35, sName));
 

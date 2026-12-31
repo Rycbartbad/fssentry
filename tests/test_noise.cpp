@@ -258,6 +258,11 @@ static void TestOriginalBlacklistCoverageAutomatically() {
     TEST_CHECK(resLog.decision == NoiseDecision::AutoMute);
     TEST_CHECK(resLog.score >= 75);
 
+    std::wstring hmrClock = L"D:\\tmp\\dsh-hmr-clock-S5jDAJ\\now";
+    auto resHmr = det.ObserveEvent({t + 7000, 200, 68, L"dsh.exe", hmrClock, 0, true, false});
+    TEST_CHECK(resHmr.decision == NoiseDecision::AutoMute);
+    TEST_CHECK(resHmr.score >= 75);
+
     std::cout << "[PASS] Automatic Coverage of Original Blacklist Ranges\n";
 }
 
