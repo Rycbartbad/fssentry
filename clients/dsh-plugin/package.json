@@ -6,7 +6,7 @@
   "main": "./src/index.js",
   "types": "./src/index.d.ts",
   "bin": {
-    "fssentry-ui": "./src/cli-ui.js"
+    "fssentry-ui": "src/cli-ui.js"
   },
   "exports": {
     ".": {
@@ -33,6 +33,13 @@
     "type": "tool",
     "description": "Native DSH Desktop UI console + tools for Windows ETW file snapshot history, diff, restore & noise governance via fssentryd"
   },
+  "files": [
+    "src",
+    "web",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE"
+  ],
   "keywords": [
     "deepseek-harness",
     "dsh",
@@ -48,6 +55,15 @@
   "scripts": {
     "ui": "node src/cli-ui.js",
     "test": "node --test test/*.test.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Rycbartbad/fssentry.git",
+    "directory": "clients/dsh-plugin"
+  },
+  "homepage": "https://github.com/Rycbartbad/fssentry#readme",
+  "bugs": {
+    "url": "https://github.com/Rycbartbad/fssentry/issues"
   },
   "license": "MIT"
 }

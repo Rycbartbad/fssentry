@@ -28,11 +28,11 @@ Start-Service fssentryd
 ### 2. 在 DeepSeek Harness 桌面端 / Web 端安装本插件
 
 ```powershell
-# DeepSeek Harness 桌面端（固定版本）
-dsh plugin --profile desktop add "github:Rycbartbad/fssentry#v0.14.5"
+# 推荐：直接从 npm 安装（支持 DSH 桌面端插件页一键检查更新与升级）
+dsh plugin --profile desktop add dsh-plugin-fssentry
 
-# 或追踪最新主干（之后可直接 dsh plugin --profile desktop update dsh-plugin-fssentry）
-dsh plugin --profile desktop add "github:Rycbartbad/fssentry"
+# 或直接从 GitHub 安装指定版本
+dsh plugin --profile desktop add "github:Rycbartbad/fssentry#v0.14.5"
 
 # 或本地开发直连安装
 dsh plugin --profile desktop add "link:C:\path\to\fssentry\clients\dsh-plugin"
@@ -41,8 +41,8 @@ dsh plugin --profile desktop add "link:C:\path\to\fssentry\clients\dsh-plugin"
 ### 3. 在 DSH 桌面端一键进入全宽 Material Design 3 界面（零 iframe、无需打开浏览器）
 
 安装并重启 DSH 桌面端后，`./client` 会在 DSH 桌面端左侧导航栏直接注册**一级入口**（与「插件」「自动化任务」平级）：
-1. **左侧导航栏一键进入**：直接点击左侧导航栏 **「文件快照」**（`sidebar.panellist` + `main`），展开 100% 全宽三栏控制台（文件列表 + 版本/分支时间线 + 宽屏行级 Diff / 原文预览），首次打开自动选中首个文件；
-2. **插件设置卡片**：在 **插件 → `dsh-plugin-fssentry` → 设置** 中仅显示轻量状态摘要与 **「打开全屏快照控制台 →」** 快捷跳转按钮，不再在窄栏里硬塞复杂界面；
+1. **左侧导航栏一键进入**：直接点击左侧导航栏 **「变更历史」**（`sidebar.panellist` + `main`），展开全宽控制台（目录树 / 时间线、行级 Diff / 原文直览、过滤记录、进程与事件、配置中心）；
+2. **插件设置卡片**：在 **插件 → `dsh-plugin-fssentry` → 设置** 中显示实时状态指标、仓库空间进度条与 **「打开变更历史 →」** 快捷跳转按钮；
 3. **对话内按需查看**：也支持在会话内通过 `conversation.view` 切换查看。
 - 后端数据接口与 SSE 实时事件流同源挂载在 DSH 宿主 `webServer` 的 **`/__fssentry/api/*`**。
 
