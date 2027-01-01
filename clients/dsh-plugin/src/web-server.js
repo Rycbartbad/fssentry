@@ -483,6 +483,28 @@ export function createFssentryWebHandler(client, options = {}) {
         sendJson(res, 200, await client.addBlacklist(String(body.pattern || ''), body.purge_snapshots !== false));
         return;
       }
+      if (method === 'POST' && pathname === '/api/blacklist/update') {
+        const body = await readJsonBody(req);
+        const oldPat = String(body.old_pattern || '').trim();
+        const newPat = String(body.new_pattern || '').trim();
+        if (!oldPat || !newPat) {
+          sendJson(res, 400, { error: 'Missing old_pattern or new_pattern' });
+          return;
+        }
+        if (oldPat.toLowerCase() === newPat.toLowerCase()) {
+          sendJson(res, 200, { updated: true, pattern: newPat });
+          return;
+        }
+        await client.revertNoise(oldPat);
+        try {
+          const added = await client.addBlacklist(newPat, Boolean(body.purge_snapshots));
+          sendJson(res, 200, { updated: true, old_pattern: oldPat, pattern: newPat, purged_count: added?.purged_count || 0 });
+        } catch (addErr) {
+          await client.addBlacklist(oldPat, false).catch(() => {});
+          throw addErr;
+        }
+        return;
+      }
       if (method === 'GET' && pathname === '/api/processes') {
         sendJson(res, 200, await client.listProcesses());
         return;

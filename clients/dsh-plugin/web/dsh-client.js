@@ -117,7 +117,7 @@ window.__ModuleLoader__.load({
       ".fss-row:hover .fss-row-act,.fss-row-act:focus{opacity:1;}",
       ".fss-row-act:hover{background:var(--md-red-bg);color:var(--md-red);}",
       ".fss-row-act.warn:hover{background:var(--md-amber-bg);color:var(--md-amber);}",
-      ".fss-rule-cols{grid-template-columns:1fr 84px;}",
+      ".fss-rule-cols{grid-template-columns:1fr 132px;}",
       ".fss-chevron{color:var(--md-on-surface-variant);display:inline-flex;transition:transform .14s var(--md-ease);flex-shrink:0;}",
       ".fss-chevron.open{transform:rotate(90deg);}",
       ".fss-children{margin-left:14px;padding-left:10px;border-left:1px solid var(--md-hairline);margin-top:2px;margin-bottom:4px;}",
@@ -897,6 +897,8 @@ window.__ModuleLoader__.load({
         var settingsTab = settingsTabSt[0], setSettingsTab = settingsTabSt[1];
         var ruleSearchSt = React.useState("");
         var ruleSearch = ruleSearchSt[0], setRuleSearch = ruleSearchSt[1];
+        var editRuleSt = React.useState({ orig: "", value: "" });
+        var editingRule = editRuleSt[0], setEditingRule = editRuleSt[1];
         var quotaEditSt = React.useState({ dirty: false, max_repo_mb: "1024", max_file_mb: "100", max_age_days: "14", max_versions: "20", rebase_keep: "5" });
         var quotaEdit = quotaEditSt[0], setQuotaEdit = quotaEditSt[1];
         var usageOpenSt = React.useState(false);
@@ -3192,16 +3194,26 @@ window.__ModuleLoader__.load({
             });
           };
 
+          var autoMutedSet = {};
+          for (var ami = 0; ami < noiseList.length; ami++) {
+            if (noiseList[ami] && noiseList[ami].auto_muted && noiseList[ami].pattern) {
+              autoMutedSet[String(noiseList[ami].pattern).toLowerCase()] = true;
+            }
+          }
           var classifyRule = function (pat) {
             var s = String(pat || "");
+            var low = s.toLowerCase();
+            if (autoMutedSet[low]) return "auto";
             if (s.charAt(0) === "%") return "env";
-            if (/^[a-zA-Z]:\\/.test(s)) return "exact";
+            var hasWild = s.indexOf("*") >= 0 || s.indexOf("?") >= 0;
+            if (!hasWild && /^[a-zA-Z]:\\/.test(s)) return "exact";
             if (s.indexOf("\\") >= 0) return "dir";
             return "ext";
           };
           var ruleCategories = [
             { id: "all", label: "全部" },
             { id: "exact", label: "指定路径" },
+            { id: "auto", label: "自动过滤" },
             { id: "dir", label: "目录通配符" },
             { id: "env", label: "系统与环境" },
             { id: "ext", label: "后缀与模式" }
@@ -3210,7 +3222,7 @@ window.__ModuleLoader__.load({
           var ruleSearched = blacklistPatterns.filter(function (pat) {
             return !ruleSearchKw || String(pat).toLowerCase().indexOf(ruleSearchKw) >= 0;
           });
-          var ruleCatCounts = { all: ruleSearched.length, exact: 0, dir: 0, env: 0, ext: 0 };
+          var ruleCatCounts = { all: ruleSearched.length, exact: 0, auto: 0, dir: 0, env: 0, ext: 0 };
           for (var rci = 0; rci < ruleSearched.length; rci++) {
             ruleCatCounts[classifyRule(ruleSearched[rci])]++;
           }
@@ -3678,30 +3690,78 @@ window.__ModuleLoader__.load({
               visibleBlacklistRules.length === 0
                 ? h("div", { className: "fss-empty" }, "暂无匹配规则")
                 : visibleBlacklistRules.map(function (pat) {
+                    var isEd = editingRule.orig === pat;
+                    var saveEdit = function () {
+                      var nextPat = editingRule.value.trim();
+                      if (!nextPat) return;
+                      if (nextPat.toLowerCase() === pat.toLowerCase()) {
+                        setEditingRule({ orig: "", value: "" });
+                        return;
+                      }
+                      apiPost("/api/blacklist/update", { old_pattern: pat, new_pattern: nextPat, purge_snapshots: false })
+                        .then(function () {
+                          setEditingRule({ orig: "", value: "" });
+                          flash("已更新规则 " + nextPat, "ok");
+                          loadBlacklist();
+                          loadNoise();
+                        })
+                        .catch(function (err) { flash("修改失败: " + err.message, "err"); });
+                    };
                     return h(
                       "div",
                       { key: pat, className: "fss-tbl-row fss-rule-cols" },
-                      h("span", { className: "fss-mono", style: { fontSize: 12.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: pat }, pat),
+                      isEd
+                        ? h("input", {
+                            type: "text",
+                            className: "fss-input fss-mono",
+                            style: { width: "100%", height: 28, fontSize: 12.5 },
+                            autoFocus: true,
+                            value: editingRule.value,
+                            onChange: function (e) { setEditingRule({ orig: pat, value: e.target.value }); },
+                            onKeyDown: function (e) {
+                              if (e.key === "Enter") saveEdit();
+                              else if (e.key === "Escape") setEditingRule({ orig: "", value: "" });
+                            }
+                          })
+                        : h("span", { className: "fss-mono", style: { fontSize: 12.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: pat }, pat),
                       h(
                         "div",
-                        { className: "fss-actions", style: { justifyContent: "flex-end" } },
-                        h(
-                          "button",
-                          {
-                            type: "button",
-                            className: "fss-btn sm warn",
-                            onClick: function () {
-                              apiPost("/api/noise/revert", { pattern: pat })
-                                .then(function () {
-                                  flash("已移除规则 " + pat, "ok");
-                                  loadBlacklist();
-                                  loadNoise();
-                                })
-                                .catch(function (err) { flash("移除失败: " + err.message, "err"); });
-                            }
-                          },
-                          "移除"
-                        )
+                        { className: "fss-actions", style: { justifyContent: "flex-end", gap: 4 } },
+                        isEd
+                          ? [
+                              h("button", { key: "sv", type: "button", className: "fss-btn sm tonal", disabled: !editingRule.value.trim(), onClick: saveEdit }, "保存"),
+                              h("button", { key: "cn", type: "button", className: "fss-btn sm", onClick: function () { setEditingRule({ orig: "", value: "" }); } }, "取消")
+                            ]
+                          : [
+                              h(
+                                "button",
+                                {
+                                  key: "ed",
+                                  type: "button",
+                                  className: "fss-btn sm",
+                                  onClick: function () { setEditingRule({ orig: pat, value: pat }); }
+                                },
+                                "修改"
+                              ),
+                              h(
+                                "button",
+                                {
+                                  key: "rm",
+                                  type: "button",
+                                  className: "fss-btn sm warn",
+                                  onClick: function () {
+                                    apiPost("/api/noise/revert", { pattern: pat })
+                                      .then(function () {
+                                        flash("已移除规则 " + pat, "ok");
+                                        loadBlacklist();
+                                        loadNoise();
+                                      })
+                                      .catch(function (err) { flash("移除失败: " + err.message, "err"); });
+                                  }
+                                },
+                                "移除"
+                              )
+                            ]
                       )
                     );
                   })
