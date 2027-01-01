@@ -28,6 +28,12 @@ WinSentryBackend::WinSentryBackend(SnapshotStore& store,
     , config_(config)
     , defaultConfigPath_(std::move(configPath))
 {
+    std::lock_guard<std::mutex> lock(cfgMutex_);
+    size_t before = config_.autoBlacklist.size();
+    CompactAutoBlacklistLocked();
+    if (config_.autoBlacklist.size() != before) {
+        SyncBlacklistAndPersistLocked();
+    }
 }
 
 ServiceStatus WinSentryBackend::GetStatus()
@@ -342,6 +348,7 @@ QuotaPruneResult WinSentryBackend::EnforceStorageQuota(bool /*force*/)
         }
     }
 
+    store_.PruneEmptyDirectories();
     res.bytesAfter = totalBytes;
     {
         std::lock_guard<std::mutex> lock(repoSizeMutex_);
@@ -810,8 +817,68 @@ std::vector<TimelineEntry> WinSentryBackend::ListTimeline(size_t limit)
     return out;
 }
 
+void WinSentryBackend::CompactAutoBlacklistLocked()
+{
+    auto expandOne = [](const std::wstring& pat) -> std::wstring {
+        AppConfig tmp;
+        tmp.autoBlacklist = {pat};
+        ExpandConfigEnvVars(tmp);
+        return tmp.autoBlacklist.empty() ? pat : tmp.autoBlacklist[0];
+    };
+
+    // 先按大小写不敏感去重，同时清理历史拼写错误（如缺少闭合 % 的 %ProgramFiles(x86)\*）
+    std::vector<std::wstring> uniq;
+    uniq.reserve(config_.autoBlacklist.size());
+    for (const auto& item : config_.autoBlacklist) {
+        if (item.empty()) continue;
+        std::wstring key = NormalizePathKey(item);
+        if (key == L"%programfiles(x86)\\*") continue;
+        bool dup = false;
+        for (const auto& ex : uniq) {
+            if (NormalizePathKey(ex) == key) {
+                dup = true;
+                break;
+            }
+        }
+        if (!dup) uniq.push_back(item);
+    }
+
+    // 预展开所有规则，若某条非环境变量规则已被另一条更宽的通配符规则覆盖，则自动收敛移除
+    std::vector<std::wstring> expanded;
+    expanded.reserve(uniq.size());
+    for (const auto& p : uniq) {
+        expanded.push_back(NormalizePathKey(expandOne(p)));
+    }
+
+    std::vector<std::wstring> compacted;
+    compacted.reserve(uniq.size());
+    for (size_t i = 0; i < uniq.size(); ++i) {
+        const std::wstring& rawB = uniq[i];
+        const std::wstring& expB = expanded[i];
+        bool subsumed = false;
+        // 保留便携的 %ENV% 环境变量规则不被具体盘符规则误吞
+        if (!rawB.empty() && rawB.front() != L'%') {
+            for (size_t j = 0; j < uniq.size(); ++j) {
+                if (i == j) continue;
+                const std::wstring& expA = expanded[j];
+                bool aHasWild = (expA.find(L'*') != std::wstring::npos || expA.find(L'?') != std::wstring::npos);
+                if (!aHasWild) continue;
+                if (MatchWildcard(expA, expB) && !MatchWildcard(expB, expA)) {
+                    subsumed = true;
+                    break;
+                }
+            }
+        }
+        if (!subsumed) {
+            compacted.push_back(rawB);
+        }
+    }
+    config_.autoBlacklist = std::move(compacted);
+}
+
 void WinSentryBackend::SyncBlacklistAndPersistLocked()
 {
+    CompactAutoBlacklistLocked();
     AppConfig expanded = config_;
     ExpandConfigEnvVars(expanded);
     procTracker_.LoadBlacklist(BuildEffectiveBlacklist(expanded));

@@ -145,9 +145,16 @@ std::set<DWORD> ProcessTracker::DiscoverRunningProcesses(std::set<DWORD>* outRem
             if (alivePids.find(*it) == alivePids.end()) {
                 if (outRemovedPids) outRemovedPids->insert(*it);
                 noInheritPids_.erase(*it);
+                rootOwnerMap_.erase(*it);
                 it = monitoredPids_.erase(it);
             } else {
                 ++it;
+            }
+        }
+        // 为白名单及动态根补记自身归属
+        for (DWORD rootPid : targetPids) {
+            if (rootOwnerMap_.find(rootPid) == rootOwnerMap_.end()) {
+                rootOwnerMap_[rootPid] = rootPid;
             }
         }
         // 将已监控但允许继承的现有 PID 的后代也一并补齐
@@ -160,9 +167,13 @@ std::set<DWORD> ProcessTracker::DiscoverRunningProcesses(std::set<DWORD>* outRem
         while (!existingBfs.empty()) {
             DWORD cur = existingBfs.front();
             existingBfs.pop_front();
+            DWORD owner = rootOwnerMap_.count(cur) ? rootOwnerMap_[cur] : cur;
             auto it = parentToChildren.find(cur);
             if (it == parentToChildren.end()) continue;
             for (DWORD child : it->second) {
+                if (rootOwnerMap_.find(child) == rootOwnerMap_.end()) {
+                    rootOwnerMap_[child] = owner;
+                }
                 if (targetPids.insert(child).second) {
                     existingBfs.push_back(child);
                 }
@@ -192,6 +203,9 @@ bool ProcessTracker::AddProcess(DWORD pid, const std::wstring& label, bool inclu
         noInheritPids_.insert(pid);
     }
     monitoredPids_.insert(pid);
+    if (rootOwnerMap_.find(pid) == rootOwnerMap_.end()) {
+        rootOwnerMap_[pid] = pid;
+    }
     return true;
 }
 
@@ -201,6 +215,7 @@ void ProcessTracker::RemoveProcess(DWORD pid)
     dynamicRoots_.erase(pid);
     dynamicLabels_.erase(pid);
     noInheritPids_.erase(pid);
+    rootOwnerMap_.erase(pid);
     monitoredPids_.erase(pid);
 }
 
@@ -210,6 +225,8 @@ bool ProcessTracker::OnProcessCreated(DWORD parentPid, DWORD childPid)
     SrwExclusiveGuard guard(lock_);
     if (monitoredPids_.find(parentPid) == monitoredPids_.end()) return false;
     if (noInheritPids_.find(parentPid) != noInheritPids_.end()) return false;
+    DWORD owner = rootOwnerMap_.count(parentPid) ? rootOwnerMap_[parentPid] : parentPid;
+    rootOwnerMap_[childPid] = owner;
     return monitoredPids_.insert(childPid).second;
 }
 
@@ -220,6 +237,7 @@ void ProcessTracker::OnProcessExited(DWORD pid)
     dynamicRoots_.erase(pid);
     dynamicLabels_.erase(pid);
     noInheritPids_.erase(pid);
+    rootOwnerMap_.erase(pid);
     monitoredPids_.erase(pid);
 }
 
@@ -240,17 +258,21 @@ std::vector<TrackedProcessDetail> ProcessTracker::GetMonitoredProcessDetails() c
     std::set<DWORD> pids;
     std::unordered_map<DWORD, bool> dynRoots;
     std::unordered_map<DWORD, std::wstring> labels;
+    std::unordered_map<DWORD, DWORD> owners;
     {
         SrwSharedGuard guard(lock_);
         pids = monitoredPids_;
         dynRoots = dynamicRoots_;
         labels = dynamicLabels_;
+        owners = rootOwnerMap_;
     }
     if (pids.empty()) return {};
 
+    bool snapOk = false;
     std::unordered_map<DWORD, std::pair<DWORD, std::wstring>> liveInfo;
     HANDLE hSnap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (hSnap != INVALID_HANDLE_VALUE) {
+        snapOk = true;
         PROCESSENTRY32W pe = { sizeof(pe) };
         if (Process32FirstW(hSnap, &pe)) {
             do {
@@ -265,19 +287,29 @@ std::vector<TrackedProcessDetail> ProcessTracker::GetMonitoredProcessDetails() c
     std::vector<TrackedProcessDetail> out;
     out.reserve(pids.size());
     for (DWORD pid : pids) {
+        auto lit = liveInfo.find(pid);
+        // 跳过已退出但尚未收到 ETW 退出事件的僵尸 PID，防止 UI 出现孤立的「进程 PID」
+        if (snapOk && lit == liveInfo.end()) continue;
+
         TrackedProcessDetail d;
         d.pid = pid;
-        auto lit = liveInfo.find(pid);
         if (lit != liveInfo.end()) {
             d.parentPid = lit->second.first;
             d.name = lit->second.second;
+        }
+        // 若直接父进程已退出（例如中间 shell 退出），向上归入仍存活的原始根进程
+        if (d.parentPid == 0 || liveInfo.find(d.parentPid) == liveInfo.end()) {
+            auto oit = owners.find(pid);
+            if (oit != owners.end() && oit->second != pid && liveInfo.find(oit->second) != liveInfo.end()) {
+                d.parentPid = oit->second;
+            }
         }
         auto lbit = labels.find(pid);
         if (lbit != labels.end()) {
             d.label = lbit->second;
         }
         d.isRoot = (dynRoots.find(pid) != dynRoots.end()) ||
-                   (d.parentPid == 0 || pids.find(d.parentPid) == pids.end());
+                   (d.parentPid == 0 || liveInfo.find(d.parentPid) == liveInfo.end());
         out.push_back(std::move(d));
     }
     return out;

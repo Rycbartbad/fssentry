@@ -59,6 +59,8 @@ private:
     std::unordered_map<DWORD, std::wstring> dynamicLabels_;
     // 禁止向子进程扩散的 PID 集合（当某个动态根显式设置 includeChildren=false 时）
     std::set<DWORD> noInheritPids_;
+    // 记录每个受监控子孙进程所属的顶层根 PID（中间父进程退出时仍可归入原父程序树）
+    std::unordered_map<DWORD, DWORD> rootOwnerMap_;
 };
 
 } // namespace fssentry

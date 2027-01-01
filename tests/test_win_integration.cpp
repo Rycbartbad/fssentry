@@ -303,12 +303,51 @@ static void TestNamedPipeServerStopAndRpc() {
     std::cout << "[PASS] NamedPipeServer Overlapped Stop & RPC (" << elapsedMs << "ms)\n";
 }
 
+static void TestDeletePrunesEmptyDirectories() {
+    fs::path tmpRoot = fs::temp_directory_path() / ("fssentry_empty_prune_" + std::to_string(GetCurrentProcessId()));
+    std::error_code ec;
+    fs::remove_all(tmpRoot, ec);
+    fs::create_directories(tmpRoot / "work" / "deep" / "nested");
+    fs::path sampleFile = tmpRoot / "work" / "deep" / "nested" / "note.txt";
+    {
+        std::ofstream ofs(sampleFile, std::ios::binary);
+        ofs << "hello empty dir cleanup";
+    }
+
+    SnapshotStore store((tmpRoot / "repo").wstring());
+    auto si = store.StoreSnapshot(sampleFile.wstring(), 1000, -1);
+    TEST_CHECK(si.version == 0);
+    std::wstring snapDir = store.GetSnapshotDir(sampleFile.wstring());
+    std::wstring parentNested = fs::path(snapDir).parent_path().wstring();
+    std::wstring parentDeep = fs::path(parentNested).parent_path().wstring();
+    TEST_CHECK(fs::exists(parentNested));
+
+    // 删除该文件快照后，空的父目录应自动向上清理，且保留 snapshots 根目录
+    TEST_CHECK(store.DeleteTrackedFile(sampleFile.wstring()));
+    TEST_CHECK(!fs::exists(snapDir));
+    TEST_CHECK(!fs::exists(parentNested));
+    TEST_CHECK(!fs::exists(parentDeep));
+    TEST_CHECK(fs::exists(store.SnapshotsPath()));
+
+    // 手动创建残留空目录，验证 PruneEmptyDirectories 可递归清扫
+    fs::path staleEmpty = fs::path(store.SnapshotsPath()) / "D" / "stale" / "empty_leaf";
+    fs::create_directories(staleEmpty);
+    TEST_CHECK(fs::exists(staleEmpty));
+    store.PruneEmptyDirectories();
+    TEST_CHECK(!fs::exists(fs::path(store.SnapshotsPath()) / "D" / "stale"));
+    TEST_CHECK(fs::exists(store.SnapshotsPath()));
+
+    fs::remove_all(tmpRoot, ec);
+    std::cout << "[PASS] DeleteTrackedFile & PruneEmptyDirectories\n";
+}
+
 int main() {
     TestSnapshotStoreRebaseAndTempFiltering();
     TestSnapshotWorkerCallbacks();
     TestProcessTrackerTreeAndPruning();
     TestWindowsServiceCommandLineBuilder();
     TestNamedPipeServerStopAndRpc();
+    TestDeletePrunesEmptyDirectories();
     std::cout << "ALL WINDOWS INTEGRATION TESTS PASSED!\n";
     return 0;
 }

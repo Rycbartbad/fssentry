@@ -125,8 +125,11 @@ public:
     bool BranchExists(const std::wstring& fullPath,
                       const std::string& branchName) const;
 
-    /// @brief 删除单个文件的全部快照与分支目录
+    /// @brief 删除单个文件的全部快照与分支目录（自动向上清理空父目录）
     bool DeleteTrackedFile(const std::wstring& fullPath);
+
+    /// @brief 递归清扫 snapshots 目录下所有残留的空目录
+    void PruneEmptyDirectories();
 
     /// @brief 计算单个已追踪文件在仓库中占用的磁盘字节数（含所有版本与分支）
     uint64_t GetTrackedFileDiskUsage(const std::wstring& fullPath) const;

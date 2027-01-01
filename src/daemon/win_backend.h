@@ -100,6 +100,7 @@ public:
     void OnSnapshotPersisted();
 
 private:
+    void CompactAutoBlacklistLocked();
     void SyncBlacklistAndPersistLocked();
     void InvalidateRepoSizeCache();
     uint64_t ComputeRepoSizeBytes();

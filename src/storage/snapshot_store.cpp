@@ -921,13 +921,66 @@ bool SnapshotStore::BranchExists(const std::wstring& fullPath,
     return DirExists(BranchDir(fullPath, branchName));
 }
 
+static void PruneEmptyParentDirs(const std::wstring& removedChild, const std::wstring& stopAtRoot)
+{
+    std::wstring rootNorm = NormalizePathKey(stopAtRoot);
+    std::wstring cur = removedChild;
+    while (true) {
+        auto slash = cur.find_last_of(L"\\/");
+        if (slash == std::wstring::npos) break;
+        cur = cur.substr(0, slash);
+        if (cur.empty()) break;
+        std::wstring curNorm = NormalizePathKey(cur);
+        if (curNorm == rootNorm || curNorm.size() <= rootNorm.size()) break;
+        if (!RemoveDirectoryW(cur.c_str())) break;
+    }
+}
+
+static bool PruneEmptyDirsRecursive(const std::wstring& dir, bool removeSelf)
+{
+    bool hasEntry = false;
+    WIN32_FIND_DATAW ffd;
+    HANDLE hFind = FindFirstFileW((dir + L"\\*").c_str(), &ffd);
+    if (hFind != INVALID_HANDLE_VALUE) {
+        do {
+            if (wcscmp(ffd.cFileName, L".") == 0 || wcscmp(ffd.cFileName, L"..") == 0)
+                continue;
+            if (ffd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+                std::wstring child = dir + L"\\" + ffd.cFileName;
+                if (PruneEmptyDirsRecursive(child, true)) {
+                    hasEntry = true;
+                }
+            } else {
+                hasEntry = true;
+            }
+        } while (FindNextFileW(hFind, &ffd));
+        FindClose(hFind);
+    }
+    if (!hasEntry && removeSelf) {
+        if (RemoveDirectoryW(dir.c_str())) {
+            return false;
+        }
+        return true;
+    }
+    return hasEntry;
+}
+
 bool SnapshotStore::DeleteTrackedFile(const std::wstring& fullPath)
 {
     std::shared_lock<std::shared_mutex> repoLock(repoMutex_);
     std::lock_guard<std::recursive_mutex> pathLock(StripeMutex(fullPath));
     std::wstring snapDir = RelToSnapDir(PathToRel(fullPath));
     if (!DirExists(snapDir)) return false;
-    return RemoveDirRecursive(snapDir);
+    if (!RemoveDirRecursive(snapDir)) return false;
+    PruneEmptyParentDirs(snapDir, snapDir_);
+    return true;
+}
+
+void SnapshotStore::PruneEmptyDirectories()
+{
+    std::unique_lock<std::shared_mutex> repoLock(repoMutex_);
+    if (!DirExists(snapDir_)) return;
+    PruneEmptyDirsRecursive(snapDir_, false);
 }
 
 static uint64_t SumDirBytesRecursive(const std::wstring& dir)
