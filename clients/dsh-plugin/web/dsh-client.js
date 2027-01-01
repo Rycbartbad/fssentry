@@ -121,7 +121,7 @@ window.__ModuleLoader__.load({
       ".fss-chevron{color:var(--md-on-surface-variant);display:inline-flex;transition:transform .14s var(--md-ease);flex-shrink:0;}",
       ".fss-chevron.open{transform:rotate(90deg);}",
       ".fss-children{margin-left:14px;padding-left:10px;border-left:1px solid var(--md-hairline);margin-top:2px;margin-bottom:4px;}",
-      ".fss-section-lbl{font-size:11px;font-weight:600;letter-spacing:.03em;color:var(--md-on-surface-variant);padding:10px 10px 4px;text-transform:uppercase;}",
+      ".fss-section-lbl{font-size:13px;font-weight:500;color:var(--md-on-surface-variant);padding:10px 10px 6px;}",
 
       /* Calm Overview Landing (Centered & balanced on ultrawide monitors) */
       ".fss-overview{flex:1;min-height:0;overflow-y:auto;width:100%;max-width:960px;margin:0 auto;padding:40px 48px;}",
@@ -557,6 +557,15 @@ window.__ModuleLoader__.load({
         { width: 13, height: 13, viewBox: "0 0 20 20", fill: "none", stroke: "currentColor", strokeWidth: "1.75", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" },
         h("circle", { cx: "10", cy: "10", r: "6.8" }),
         h("path", { d: "m5.4 5.4 9.2 9.2" })
+      );
+    }
+
+    function IconSettings() {
+      return h(
+        "svg",
+        { width: 14, height: 14, viewBox: "0 0 20 20", fill: "none", stroke: "currentColor", strokeWidth: "1.65", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" },
+        h("circle", { cx: "10", cy: "10", r: "2.8" }),
+        h("path", { d: "M16.2 10a6.2 6.2 0 0 0-.08-.98l1.48-1.15-1.4-2.42-1.76.54a6.2 6.2 0 0 0-1.7-.98L12.3 3.2h-2.8l-.44 1.81a6.2 6.2 0 0 0-1.7.98l-1.76-.54-1.4 2.42 1.48 1.15a6.2 6.2 0 0 0 0 1.96L4.2 12.13l1.4 2.42 1.76-.54c.51.42 1.09.76 1.7.98l.44 1.81h2.8l.44-1.81c.61-.22 1.19-.56 1.7-.98l1.76.54 1.4-2.42-1.48-1.15c.05-.32.08-.65.08-.98Z" })
       );
     }
 
@@ -1351,42 +1360,27 @@ window.__ModuleLoader__.load({
             "div",
             { className: "fss-actions" },
             h(
-              "span",
-              {
-                className: "fss-status-txt " + (status.online === true ? "online" : status.online === false ? "offline" : ""),
-                title: status.data ? status.data.repo_path : status.error
-              },
-              h("span", { className: "fss-dot" }),
-              status.online === true ? "运行中" : status.online === false ? "未连接" : "连接中"
-            ),
-            h(
               "button",
               {
                 type: "button",
-                className: "fss-btn",
+                className: "fss-tab" + (tab === "settings" ? " active" : ""),
+                style: { gap: 5 },
                 onClick: function () {
-                  apiPost("/api/config/reload", {})
-                    .then(function () { flash("配置已重载", "ok"); loadStatus(); loadBlacklist(); })
-                    .catch(function (e) { flash("重载失败: " + e.message, "err"); });
-                }
-              },
-              "重载配置"
-            ),
-            h(
-              "button",
-              {
-                type: "button",
-                className: "fss-btn",
-                onClick: function () {
+                  setTab("settings");
                   loadStatus();
-                  loadFiles();
-                  loadTimeline();
-                  loadNoise();
-                  loadBlacklist();
-                  if (selectedFile) openFile(selectedFile, selectedBranch);
+                  if (status.data) {
+                    setQuotaEdit({
+                      editing: false,
+                      max_repo_mb: String(Number(status.data.max_repo_mb || 0)),
+                      max_age_days: String(Number(status.data.max_age_days || 0)),
+                      max_versions: String(Number(status.data.max_versions || 0)),
+                      rebase_keep: String(Number(status.data.rebase_keep || 5))
+                    });
+                  }
                 }
               },
-              "刷新"
+              IconSettings(),
+              "配置"
             )
           )
         );
@@ -1639,215 +1633,6 @@ window.__ModuleLoader__.load({
                 )
               : null
           ),
-          h(
-            "div",
-            { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, padding: "14px 0 16px", borderBottom: "1px solid var(--md-hairline)", flexWrap: "wrap" } },
-            repoEdit.editing
-              ? h(
-                  "div",
-                  { className: "fss-actions", style: { flex: 1, minWidth: 280, gap: 10 } },
-                  h("span", { style: { fontSize: 12, color: "var(--md-on-surface-variant)", fontWeight: 500 } }, "快照仓库"),
-                  h("input", {
-                    type: "text",
-                    className: "fss-input fss-mono",
-                    style: { flex: 1, minWidth: 240 },
-                    placeholder: "D:\\fssentry\\repo",
-                    value: repoEdit.value,
-                    onChange: function (e) { setRepoEdit({ editing: true, value: e.target.value }); }
-                  }),
-                  h(
-                    "button",
-                    {
-                      type: "button",
-                      className: "fss-btn sm filled",
-                      disabled: !repoEdit.value.trim(),
-                      onClick: function () {
-                        apiPost("/api/config/repo", { repo_path: repoEdit.value.trim(), migrate: true, delete_old: true })
-                          .then(function (r) {
-                            setRepoEdit({ editing: false, value: r.repo_path });
-                            flash("已切换至 " + r.repo_path, "ok");
-                            setSelectedFile("");
-                            loadStatus();
-                            loadFiles();
-                          })
-                          .catch(function (e) { flash("修改仓库路径失败: " + e.message, "err"); });
-                      }
-                    },
-                    "切换"
-                  ),
-                  h("button", { type: "button", className: "fss-btn sm", onClick: function () { setRepoEdit({ editing: false, value: "" }); } }, "取消")
-                )
-              : [
-                  h(
-                    "div",
-                    { key: "path", style: { display: "flex", flexDirection: "column", gap: 4, minWidth: 0, flex: 1 } },
-                    h("div", { style: { fontSize: 11.5, color: "var(--md-on-surface-variant)", fontWeight: 500 } }, "快照仓库"),
-                    h("div", { className: "fss-mono", style: { fontSize: 13, color: "var(--md-on-surface)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: (status.data && status.data.repo_path) || "" }, (status.data && status.data.repo_path) || "—")
-                  ),
-                  h(
-                    "button",
-                    {
-                      key: "edit",
-                      type: "button",
-                      className: "fss-btn sm outlined",
-                      onClick: function () { setRepoEdit({ editing: true, value: (status.data && status.data.repo_path) || "" }); }
-                    },
-                    "修改"
-                  )
-                ]
-          ),
-          (function () {
-            var curMb = Number((status.data && status.data.max_repo_mb) || 0);
-            var curDays = Number((status.data && status.data.max_age_days) || 0);
-            var curMv = Number((status.data && status.data.max_versions) || 0);
-            var curRk = Number((status.data && status.data.rebase_keep) || 5);
-            var summaryParts = [
-              "上限 " + (curMb > 0 ? formatBytes(curMb * 1024 * 1024) : "不限"),
-              "保留 " + (curDays > 0 ? curDays + " 天" : "不限"),
-              "单文件 " + (curMv > 0 ? curMv + " 版 · 压缩留 " + curRk + " 版" : "不限")
-            ];
-            return h(
-              "div",
-              { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, padding: "14px 0 18px", borderBottom: "1px solid var(--md-hairline)", marginBottom: 20, flexWrap: "wrap" } },
-              quotaEdit.editing
-                ? h(
-                    "div",
-                    { style: { display: "flex", flexDirection: "column", gap: 10, flex: 1, minWidth: 280 } },
-                    h("div", { style: { fontSize: 11.5, color: "var(--md-on-surface-variant)", fontWeight: 500 } }, "淘汰策略 · 填 0 表示不限制"),
-                    h(
-                      "div",
-                      { className: "fss-actions", style: { gap: 10, flexWrap: "wrap" } },
-                      h(
-                        "label",
-                        { style: { display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--md-on-surface-variant)" } },
-                        "容量上限 MB",
-                        h("input", {
-                          type: "number",
-                          min: "0",
-                          className: "fss-input fss-mono",
-                          style: { width: 88 },
-                          value: quotaEdit.max_repo_mb,
-                          onChange: function (e) { setQuotaEdit(Object.assign({}, quotaEdit, { max_repo_mb: e.target.value })); }
-                        })
-                      ),
-                      h(
-                        "label",
-                        { style: { display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--md-on-surface-variant)" } },
-                        "保留天数",
-                        h("input", {
-                          type: "number",
-                          min: "0",
-                          className: "fss-input fss-mono",
-                          style: { width: 72 },
-                          value: quotaEdit.max_age_days,
-                          onChange: function (e) { setQuotaEdit(Object.assign({}, quotaEdit, { max_age_days: e.target.value })); }
-                        })
-                      ),
-                      h(
-                        "label",
-                        { style: { display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--md-on-surface-variant)" } },
-                        "单文件版本",
-                        h("input", {
-                          type: "number",
-                          min: "0",
-                          className: "fss-input fss-mono",
-                          style: { width: 72 },
-                          value: quotaEdit.max_versions,
-                          onChange: function (e) { setQuotaEdit(Object.assign({}, quotaEdit, { max_versions: e.target.value })); }
-                        })
-                      ),
-                      h(
-                        "label",
-                        { style: { display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--md-on-surface-variant)" } },
-                        "压缩保留",
-                        h("input", {
-                          type: "number",
-                          min: "1",
-                          className: "fss-input fss-mono",
-                          style: { width: 64 },
-                          value: quotaEdit.rebase_keep,
-                          onChange: function (e) { setQuotaEdit(Object.assign({}, quotaEdit, { rebase_keep: e.target.value })); }
-                        })
-                      ),
-                      h(
-                        "button",
-                        {
-                          type: "button",
-                          className: "fss-btn sm filled",
-                          onClick: function () {
-                            apiPost("/api/config/quota", {
-                              max_repo_mb: Math.max(0, Number.parseInt(quotaEdit.max_repo_mb, 10) || 0),
-                              max_age_days: Math.max(0, Number.parseInt(quotaEdit.max_age_days, 10) || 0),
-                              max_versions: Math.max(0, Number.parseInt(quotaEdit.max_versions, 10) || 0),
-                              rebase_keep: Math.max(1, Number.parseInt(quotaEdit.rebase_keep, 10) || 1)
-                            })
-                              .then(function (r) {
-                                setQuotaEdit(Object.assign({}, quotaEdit, { editing: false }));
-                                var freed = Math.max(0, Number(r.bytes_before || 0) - Number(r.bytes_after || 0));
-                                flash("淘汰策略已保存" + (freed > 0 ? " · 释放 " + formatBytes(freed) : ""), "ok");
-                                loadStatus();
-                                loadFiles();
-                                loadTimeline();
-                              })
-                              .catch(function (e) { flash("保存失败: " + e.message, "err"); });
-                          }
-                        },
-                        "保存"
-                      ),
-                      h("button", { type: "button", className: "fss-btn sm", onClick: function () { setQuotaEdit(Object.assign({}, quotaEdit, { editing: false })); } }, "取消")
-                    )
-                  )
-                : [
-                    h(
-                      "div",
-                      { key: "qsum", style: { display: "flex", flexDirection: "column", gap: 4, minWidth: 0, flex: 1 } },
-                      h("div", { style: { fontSize: 11.5, color: "var(--md-on-surface-variant)", fontWeight: 500 } }, "淘汰策略"),
-                      h("div", { style: { fontSize: 13, color: "var(--md-on-surface)" } }, summaryParts.join(" · "))
-                    ),
-                    h(
-                      "div",
-                      { key: "qact", className: "fss-actions" },
-                      h(
-                        "button",
-                        {
-                          type: "button",
-                          className: "fss-btn sm",
-                          onClick: function () {
-                            apiPost("/api/storage/prune", {})
-                              .then(function (r) {
-                                var freed = Math.max(0, Number(r.bytes_before || 0) - Number(r.bytes_after || 0));
-                                var touched = Number(r.expired_deleted || 0) + Number(r.rebased_files || 0) + Number(r.evicted_deleted || 0);
-                                flash(touched > 0 || freed > 0 ? "清理完成 · 释放 " + formatBytes(freed) : "当前未超限，无需清理", "ok");
-                                loadStatus();
-                                loadFiles();
-                                loadTimeline();
-                              })
-                              .catch(function (e) { flash("清理失败: " + e.message, "err"); });
-                          }
-                        },
-                        "立即清理"
-                      ),
-                      h(
-                        "button",
-                        {
-                          type: "button",
-                          className: "fss-btn sm outlined",
-                          onClick: function () {
-                            setQuotaEdit({
-                              editing: true,
-                              max_repo_mb: String(curMb),
-                              max_age_days: String(curDays),
-                              max_versions: String(curMv),
-                              rebase_keep: String(curRk)
-                            });
-                          }
-                        },
-                        "设置"
-                      )
-                    )
-                  ]
-            );
-          })(),
           h("div", { className: "fss-section-lbl", style: { paddingLeft: 0, marginBottom: 6 } }, "最近文件"),
           recentUserFiles.length === 0
             ? h("div", { className: "fss-empty", style: { textAlign: "left", padding: "16px 0" } }, status.online === false ? "服务未运行" : "暂无文件")
@@ -3461,13 +3246,240 @@ window.__ModuleLoader__.load({
           )
         );
 
+        /* ── Tab 4: 配置（快照仓库 + 淘汰策略） ── */
+        var settingsPanel = (function () {
+          var curMb = Number((status.data && status.data.max_repo_mb) || 0);
+          var curDays = Number((status.data && status.data.max_age_days) || 0);
+          var curMv = Number((status.data && status.data.max_versions) || 0);
+          var curRk = Number((status.data && status.data.rebase_keep) || 5);
+          var summaryParts = [
+            "上限 " + (curMb > 0 ? formatBytes(curMb * 1024 * 1024) : "不限"),
+            "保留 " + (curDays > 0 ? curDays + " 天" : "不限"),
+            "单文件 " + (curMv > 0 ? curMv + " 版" : "不限"),
+            "压缩留 " + curRk + " 版"
+          ];
+          return h(
+            "div",
+            { className: "fss-body" },
+            h(
+              "div",
+              { className: "fss-overview", style: { maxWidth: 760 } },
+              h(
+                "div",
+                { className: "fss-ov-head" },
+                h("h2", { className: "fss-ov-title" }, "配置")
+              ),
+              // 1. 快照仓库
+              h(
+                "div",
+                { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, padding: "18px 0", borderBottom: "1px solid var(--md-hairline)", flexWrap: "wrap" } },
+                repoEdit.editing
+                  ? h(
+                      "div",
+                      { className: "fss-actions", style: { flex: 1, minWidth: 280, gap: 10 } },
+                      h("span", { style: { fontSize: 14, color: "var(--md-on-surface)", fontWeight: 500 } }, "快照仓库"),
+                      h("input", {
+                        type: "text",
+                        className: "fss-input fss-mono",
+                        style: { flex: 1, minWidth: 240 },
+                        placeholder: "D:\\fssentry\\repo",
+                        value: repoEdit.value,
+                        onChange: function (e) { setRepoEdit({ editing: true, value: e.target.value }); }
+                      }),
+                      h(
+                        "button",
+                        {
+                          type: "button",
+                          className: "fss-btn sm filled",
+                          disabled: !repoEdit.value.trim(),
+                          onClick: function () {
+                            apiPost("/api/config/repo", { repo_path: repoEdit.value.trim(), migrate: true, delete_old: true })
+                              .then(function (r) {
+                                setRepoEdit({ editing: false, value: r.repo_path });
+                                flash("已切换至 " + r.repo_path, "ok");
+                                setSelectedFile("");
+                                loadStatus();
+                                loadFiles();
+                              })
+                              .catch(function (e) { flash("修改仓库路径失败: " + e.message, "err"); });
+                          }
+                        },
+                        "切换"
+                      ),
+                      h("button", { type: "button", className: "fss-btn sm", onClick: function () { setRepoEdit({ editing: false, value: "" }); } }, "取消")
+                    )
+                  : [
+                      h(
+                        "div",
+                        { key: "path", style: { display: "flex", flexDirection: "column", gap: 6, minWidth: 0, flex: 1 } },
+                        h("div", { style: { fontSize: 14, color: "var(--md-on-surface)", fontWeight: 500 } }, "快照仓库"),
+                        h("div", { className: "fss-mono", style: { fontSize: 13.5, color: "var(--md-on-surface-variant)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: (status.data && status.data.repo_path) || "" }, (status.data && status.data.repo_path) || "—")
+                      ),
+                      h(
+                        "button",
+                        {
+                          key: "edit",
+                          type: "button",
+                          className: "fss-btn sm outlined",
+                          onClick: function () { setRepoEdit({ editing: true, value: (status.data && status.data.repo_path) || "" }); }
+                        },
+                        "修改"
+                      )
+                    ]
+              ),
+              // 2. 淘汰策略
+              h(
+                "div",
+                { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, padding: "18px 0", borderBottom: "1px solid var(--md-hairline)", flexWrap: "wrap" } },
+                quotaEdit.editing
+                  ? h(
+                      "div",
+                      { style: { display: "flex", flexDirection: "column", gap: 12, flex: 1, minWidth: 280 } },
+                      h("div", { style: { fontSize: 14, color: "var(--md-on-surface)", fontWeight: 500 } }, "淘汰策略"),
+                      h(
+                        "div",
+                        { className: "fss-actions", style: { gap: 12, flexWrap: "wrap" } },
+                        h(
+                          "label",
+                          { style: { display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, color: "var(--md-on-surface-variant)" } },
+                          "容量上限 MB",
+                          h("input", {
+                            type: "number",
+                            min: "0",
+                            className: "fss-input fss-mono",
+                            style: { width: 92 },
+                            value: quotaEdit.max_repo_mb,
+                            onChange: function (e) { setQuotaEdit(Object.assign({}, quotaEdit, { max_repo_mb: e.target.value })); }
+                          })
+                        ),
+                        h(
+                          "label",
+                          { style: { display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, color: "var(--md-on-surface-variant)" } },
+                          "保留天数",
+                          h("input", {
+                            type: "number",
+                            min: "0",
+                            className: "fss-input fss-mono",
+                            style: { width: 74 },
+                            value: quotaEdit.max_age_days,
+                            onChange: function (e) { setQuotaEdit(Object.assign({}, quotaEdit, { max_age_days: e.target.value })); }
+                          })
+                        ),
+                        h(
+                          "label",
+                          { style: { display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, color: "var(--md-on-surface-variant)" } },
+                          "单文件版本",
+                          h("input", {
+                            type: "number",
+                            min: "0",
+                            className: "fss-input fss-mono",
+                            style: { width: 74 },
+                            value: quotaEdit.max_versions,
+                            onChange: function (e) { setQuotaEdit(Object.assign({}, quotaEdit, { max_versions: e.target.value })); }
+                          })
+                        ),
+                        h(
+                          "label",
+                          { style: { display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, color: "var(--md-on-surface-variant)" } },
+                          "压缩保留",
+                          h("input", {
+                            type: "number",
+                            min: "1",
+                            className: "fss-input fss-mono",
+                            style: { width: 68 },
+                            value: quotaEdit.rebase_keep,
+                            onChange: function (e) { setQuotaEdit(Object.assign({}, quotaEdit, { rebase_keep: e.target.value })); }
+                          })
+                        ),
+                        h(
+                          "button",
+                          {
+                            type: "button",
+                            className: "fss-btn sm filled",
+                            onClick: function () {
+                              apiPost("/api/config/quota", {
+                                max_repo_mb: Math.max(0, Number.parseInt(quotaEdit.max_repo_mb, 10) || 0),
+                                max_age_days: Math.max(0, Number.parseInt(quotaEdit.max_age_days, 10) || 0),
+                                max_versions: Math.max(0, Number.parseInt(quotaEdit.max_versions, 10) || 0),
+                                rebase_keep: Math.max(1, Number.parseInt(quotaEdit.rebase_keep, 10) || 1)
+                              })
+                                .then(function (r) {
+                                  setQuotaEdit(Object.assign({}, quotaEdit, { editing: false }));
+                                  var freed = Math.max(0, Number(r.bytes_before || 0) - Number(r.bytes_after || 0));
+                                  flash("淘汰策略已保存" + (freed > 0 ? " · 释放 " + formatBytes(freed) : ""), "ok");
+                                  loadStatus();
+                                  loadFiles();
+                                  loadTimeline();
+                                })
+                                .catch(function (e) { flash("保存失败: " + e.message, "err"); });
+                            }
+                          },
+                          "保存"
+                        ),
+                        h("button", { type: "button", className: "fss-btn sm", onClick: function () { setQuotaEdit(Object.assign({}, quotaEdit, { editing: false })); } }, "取消")
+                      )
+                    )
+                  : [
+                      h(
+                        "div",
+                        { key: "qsum", style: { display: "flex", flexDirection: "column", gap: 6, minWidth: 0, flex: 1 } },
+                        h("div", { style: { fontSize: 14, color: "var(--md-on-surface)", fontWeight: 500 } }, "淘汰策略"),
+                        h("div", { style: { fontSize: 13.5, color: "var(--md-on-surface-variant)" } }, summaryParts.join(" · "))
+                      ),
+                      h(
+                        "div",
+                        { key: "qact", className: "fss-actions" },
+                        h(
+                          "button",
+                          {
+                            type: "button",
+                            className: "fss-btn sm",
+                            onClick: function () {
+                              apiPost("/api/storage/prune", {})
+                                .then(function (r) {
+                                  var freed = Math.max(0, Number(r.bytes_before || 0) - Number(r.bytes_after || 0));
+                                  var touched = Number(r.expired_deleted || 0) + Number(r.rebased_files || 0) + Number(r.evicted_deleted || 0);
+                                  flash(touched > 0 || freed > 0 ? "清理完成 · 释放 " + formatBytes(freed) : "当前未超限，无需清理", "ok");
+                                  loadStatus();
+                                  loadFiles();
+                                  loadTimeline();
+                                })
+                                .catch(function (e) { flash("清理失败: " + e.message, "err"); });
+                            }
+                          },
+                          "立即清理"
+                        ),
+                        h(
+                          "button",
+                          {
+                            type: "button",
+                            className: "fss-btn sm outlined",
+                            onClick: function () {
+                              setQuotaEdit({
+                                editing: true,
+                                max_repo_mb: String(curMb),
+                                max_age_days: String(curDays),
+                                max_versions: String(curMv),
+                                rebase_keep: String(curRk)
+                              });
+                            }
+                          },
+                          "修改"
+                        )
+                      )
+                    ]
+              )
+            )
+          );
+        })();
+
         return h(
           "div",
           { className: "fss-root" },
           topBar,
           noticeBar,
           confirmBar,
-          tab === "snapshots" ? snapshotsPanel : tab === "noise" ? noisePanel : eventsPanel
+          tab === "snapshots" ? snapshotsPanel : tab === "noise" ? noisePanel : tab === "events" ? eventsPanel : settingsPanel
         );
       };
     }
