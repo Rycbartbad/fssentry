@@ -813,6 +813,8 @@ window.__ModuleLoader__.load({
         // 默认隐藏系统/缓存噪声文件，不分散注意力
         var showSysSt = React.useState(false);
         var showSystemFiles = showSysSt[0], setShowSystemFiles = showSysSt[1];
+        var quotaEditSt = React.useState({ editing: false, max_repo_mb: "1024", max_age_days: "14", max_versions: "20", rebase_keep: "5" });
+        var quotaEdit = quotaEditSt[0], setQuotaEdit = quotaEditSt[1];
 
         // 默认所有目录折叠，由用户按需展开
         var expandedSt = React.useState({});
@@ -1622,12 +1624,24 @@ window.__ModuleLoader__.load({
               ? h("div", null, h("div", { className: "fss-ov-mval" }, formatBytes(status.data.memory_bytes)), h("div", { className: "fss-ov-mlbl" }, "内存占用"))
               : null,
             status.data && status.data.repo_size_bytes !== undefined
-              ? h("div", null, h("div", { className: "fss-ov-mval" }, formatBytes(status.data.repo_size_bytes)), h("div", { className: "fss-ov-mlbl" }, "仓库体积"))
+              ? h(
+                  "div",
+                  null,
+                  h(
+                    "div",
+                    { className: "fss-ov-mval", style: { display: "flex", alignItems: "baseline", gap: 6 } },
+                    h("span", null, formatBytes(status.data.repo_size_bytes)),
+                    Number(status.data.max_repo_mb || 0) > 0
+                      ? h("span", { style: { fontSize: 13, fontWeight: 400, color: "var(--md-on-surface-variant)" } }, "/ " + formatBytes(Number(status.data.max_repo_mb) * 1024 * 1024))
+                      : null
+                  ),
+                  h("div", { className: "fss-ov-mlbl" }, "仓库体积")
+                )
               : null
           ),
           h(
             "div",
-            { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, padding: "14px 0 18px", borderBottom: "1px solid var(--md-hairline)", marginBottom: 20, flexWrap: "wrap" } },
+            { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, padding: "14px 0 16px", borderBottom: "1px solid var(--md-hairline)", flexWrap: "wrap" } },
             repoEdit.editing
               ? h(
                   "div",
@@ -1682,6 +1696,158 @@ window.__ModuleLoader__.load({
                   )
                 ]
           ),
+          (function () {
+            var curMb = Number((status.data && status.data.max_repo_mb) || 0);
+            var curDays = Number((status.data && status.data.max_age_days) || 0);
+            var curMv = Number((status.data && status.data.max_versions) || 0);
+            var curRk = Number((status.data && status.data.rebase_keep) || 5);
+            var summaryParts = [
+              "上限 " + (curMb > 0 ? formatBytes(curMb * 1024 * 1024) : "不限"),
+              "保留 " + (curDays > 0 ? curDays + " 天" : "不限"),
+              "单文件 " + (curMv > 0 ? curMv + " 版 · 压缩留 " + curRk + " 版" : "不限")
+            ];
+            return h(
+              "div",
+              { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, padding: "14px 0 18px", borderBottom: "1px solid var(--md-hairline)", marginBottom: 20, flexWrap: "wrap" } },
+              quotaEdit.editing
+                ? h(
+                    "div",
+                    { style: { display: "flex", flexDirection: "column", gap: 10, flex: 1, minWidth: 280 } },
+                    h("div", { style: { fontSize: 11.5, color: "var(--md-on-surface-variant)", fontWeight: 500 } }, "淘汰策略 · 填 0 表示不限制"),
+                    h(
+                      "div",
+                      { className: "fss-actions", style: { gap: 10, flexWrap: "wrap" } },
+                      h(
+                        "label",
+                        { style: { display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--md-on-surface-variant)" } },
+                        "容量上限 MB",
+                        h("input", {
+                          type: "number",
+                          min: "0",
+                          className: "fss-input fss-mono",
+                          style: { width: 88 },
+                          value: quotaEdit.max_repo_mb,
+                          onChange: function (e) { setQuotaEdit(Object.assign({}, quotaEdit, { max_repo_mb: e.target.value })); }
+                        })
+                      ),
+                      h(
+                        "label",
+                        { style: { display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--md-on-surface-variant)" } },
+                        "保留天数",
+                        h("input", {
+                          type: "number",
+                          min: "0",
+                          className: "fss-input fss-mono",
+                          style: { width: 72 },
+                          value: quotaEdit.max_age_days,
+                          onChange: function (e) { setQuotaEdit(Object.assign({}, quotaEdit, { max_age_days: e.target.value })); }
+                        })
+                      ),
+                      h(
+                        "label",
+                        { style: { display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--md-on-surface-variant)" } },
+                        "单文件版本",
+                        h("input", {
+                          type: "number",
+                          min: "0",
+                          className: "fss-input fss-mono",
+                          style: { width: 72 },
+                          value: quotaEdit.max_versions,
+                          onChange: function (e) { setQuotaEdit(Object.assign({}, quotaEdit, { max_versions: e.target.value })); }
+                        })
+                      ),
+                      h(
+                        "label",
+                        { style: { display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--md-on-surface-variant)" } },
+                        "压缩保留",
+                        h("input", {
+                          type: "number",
+                          min: "1",
+                          className: "fss-input fss-mono",
+                          style: { width: 64 },
+                          value: quotaEdit.rebase_keep,
+                          onChange: function (e) { setQuotaEdit(Object.assign({}, quotaEdit, { rebase_keep: e.target.value })); }
+                        })
+                      ),
+                      h(
+                        "button",
+                        {
+                          type: "button",
+                          className: "fss-btn sm filled",
+                          onClick: function () {
+                            apiPost("/api/config/quota", {
+                              max_repo_mb: Math.max(0, Number.parseInt(quotaEdit.max_repo_mb, 10) || 0),
+                              max_age_days: Math.max(0, Number.parseInt(quotaEdit.max_age_days, 10) || 0),
+                              max_versions: Math.max(0, Number.parseInt(quotaEdit.max_versions, 10) || 0),
+                              rebase_keep: Math.max(1, Number.parseInt(quotaEdit.rebase_keep, 10) || 1)
+                            })
+                              .then(function (r) {
+                                setQuotaEdit(Object.assign({}, quotaEdit, { editing: false }));
+                                var freed = Math.max(0, Number(r.bytes_before || 0) - Number(r.bytes_after || 0));
+                                flash("淘汰策略已保存" + (freed > 0 ? " · 释放 " + formatBytes(freed) : ""), "ok");
+                                loadStatus();
+                                loadFiles();
+                                loadTimeline();
+                              })
+                              .catch(function (e) { flash("保存失败: " + e.message, "err"); });
+                          }
+                        },
+                        "保存"
+                      ),
+                      h("button", { type: "button", className: "fss-btn sm", onClick: function () { setQuotaEdit(Object.assign({}, quotaEdit, { editing: false })); } }, "取消")
+                    )
+                  )
+                : [
+                    h(
+                      "div",
+                      { key: "qsum", style: { display: "flex", flexDirection: "column", gap: 4, minWidth: 0, flex: 1 } },
+                      h("div", { style: { fontSize: 11.5, color: "var(--md-on-surface-variant)", fontWeight: 500 } }, "淘汰策略"),
+                      h("div", { style: { fontSize: 13, color: "var(--md-on-surface)" } }, summaryParts.join(" · "))
+                    ),
+                    h(
+                      "div",
+                      { key: "qact", className: "fss-actions" },
+                      h(
+                        "button",
+                        {
+                          type: "button",
+                          className: "fss-btn sm",
+                          onClick: function () {
+                            apiPost("/api/storage/prune", {})
+                              .then(function (r) {
+                                var freed = Math.max(0, Number(r.bytes_before || 0) - Number(r.bytes_after || 0));
+                                var touched = Number(r.expired_deleted || 0) + Number(r.rebased_files || 0) + Number(r.evicted_deleted || 0);
+                                flash(touched > 0 || freed > 0 ? "清理完成 · 释放 " + formatBytes(freed) : "当前未超限，无需清理", "ok");
+                                loadStatus();
+                                loadFiles();
+                                loadTimeline();
+                              })
+                              .catch(function (e) { flash("清理失败: " + e.message, "err"); });
+                          }
+                        },
+                        "立即清理"
+                      ),
+                      h(
+                        "button",
+                        {
+                          type: "button",
+                          className: "fss-btn sm outlined",
+                          onClick: function () {
+                            setQuotaEdit({
+                              editing: true,
+                              max_repo_mb: String(curMb),
+                              max_age_days: String(curDays),
+                              max_versions: String(curMv),
+                              rebase_keep: String(curRk)
+                            });
+                          }
+                        },
+                        "设置"
+                      )
+                    )
+                  ]
+            );
+          })(),
           h("div", { className: "fss-section-lbl", style: { paddingLeft: 0, marginBottom: 6 } }, "最近文件"),
           recentUserFiles.length === 0
             ? h("div", { className: "fss-empty", style: { textAlign: "left", padding: "16px 0" } }, status.online === false ? "服务未运行" : "暂无文件")

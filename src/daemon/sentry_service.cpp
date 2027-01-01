@@ -42,6 +42,8 @@ void SentryService::RegisterHandlers(RpcDispatcher& dispatcher)
     dispatcher.Register("status.get",      [this](const RpcRequest& r) { return HandleStatusGet(r); });
     dispatcher.Register("config.reload",   [this](const RpcRequest& r) { return HandleConfigReload(r); });
     dispatcher.Register("config.set_repo_path", [this](const RpcRequest& r) { return HandleConfigSetRepoPath(r); });
+    dispatcher.Register("config.set_quota",     [this](const RpcRequest& r) { return HandleConfigSetQuota(r); });
+    dispatcher.Register("storage.prune",        [this](const RpcRequest& r) { return HandleStoragePrune(r); });
     dispatcher.Register("tree.list",       [this](const RpcRequest& r) { return HandleTreeList(r); });
     dispatcher.Register("version.list",    [this](const RpcRequest& r) { return HandleVersionList(r); });
     dispatcher.Register("version.show",    [this](const RpcRequest& r) { return HandleVersionShow(r); });
@@ -73,6 +75,8 @@ RpcResponse SentryService::HandleStatusGet(const RpcRequest& req)
         << ",\"tracked_files\":" << st.trackedFiles
         << ",\"max_versions\":" << st.maxVersions
         << ",\"rebase_keep\":" << st.rebaseKeep
+        << ",\"max_repo_mb\":" << st.maxRepoMb
+        << ",\"max_age_days\":" << st.maxAgeDays
         << ",\"memory_bytes\":" << st.memoryBytes
         << ",\"repo_size_bytes\":" << st.repoSizeBytes
         << ",\"monitored_pids\":[";
@@ -128,6 +132,51 @@ RpcResponse SentryService::HandleConfigSetRepoPath(const RpcRequest& req)
         << ",\"migrated\":" << (migrated ? "true" : "false")
         << ",\"deleted_old\":" << (deletedOld ? "true" : "false")
         << ",\"saved\":true}";
+    return RpcResponse::Success(req.id, oss.str());
+}
+
+RpcResponse SentryService::HandleConfigSetQuota(const RpcRequest& req)
+{
+    auto st = backend_.GetStatus();
+    int mv = req.GetInt("max_versions", st.maxVersions);
+    int rk = req.GetInt("rebase_keep", st.rebaseKeep);
+    int mb = req.GetInt("max_repo_mb", static_cast<int>(st.maxRepoMb));
+    int days = req.GetInt("max_age_days", st.maxAgeDays);
+    if (mv < 0 || rk < 1 || mb < 0 || days < 0) {
+        return RpcResponse::Error(req.id, -32602, "Invalid quota parameters");
+    }
+    QuotaPruneResult prune;
+    std::string err;
+    if (!backend_.SetStorageQuota(static_cast<int>(mv), static_cast<int>(rk),
+                                  static_cast<uint64_t>(mb), static_cast<int>(days),
+                                  prune, err)) {
+        return RpcResponse::Error(req.id, -32005, err.empty() ? "Failed to update storage quota" : err);
+    }
+    auto next = backend_.GetStatus();
+    std::ostringstream oss;
+    oss << "{\"ok\":true"
+        << ",\"max_versions\":" << next.maxVersions
+        << ",\"rebase_keep\":" << next.rebaseKeep
+        << ",\"max_repo_mb\":" << next.maxRepoMb
+        << ",\"max_age_days\":" << next.maxAgeDays
+        << ",\"expired_deleted\":" << prune.expiredFilesDeleted
+        << ",\"rebased_files\":" << prune.rebasedFiles
+        << ",\"evicted_deleted\":" << prune.evictedFilesDeleted
+        << ",\"bytes_before\":" << prune.bytesBefore
+        << ",\"bytes_after\":" << prune.bytesAfter << "}";
+    return RpcResponse::Success(req.id, oss.str());
+}
+
+RpcResponse SentryService::HandleStoragePrune(const RpcRequest& req)
+{
+    QuotaPruneResult prune = backend_.PruneStorage();
+    std::ostringstream oss;
+    oss << "{\"ok\":true"
+        << ",\"expired_deleted\":" << prune.expiredFilesDeleted
+        << ",\"rebased_files\":" << prune.rebasedFiles
+        << ",\"evicted_deleted\":" << prune.evictedFilesDeleted
+        << ",\"bytes_before\":" << prune.bytesBefore
+        << ",\"bytes_after\":" << prune.bytesAfter << "}";
     return RpcResponse::Success(req.id, oss.str());
 }
 

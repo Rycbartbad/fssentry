@@ -82,8 +82,10 @@ AppConfig LoadDefaultConfig()
 {
     AppConfig cfg;
     cfg.repoPath    = L"%ProgramData%\\fssentry\\repo";
-    cfg.maxVersions = 50;
-    cfg.rebaseKeep  = 10;
+    cfg.maxVersions = 20;
+    cfg.rebaseKeep  = 5;
+    cfg.maxRepoMb   = 1024;
+    cfg.maxAgeDays  = 14;
     cfg.pipeName    = L"\\\\.\\pipe\\fssentry";
     cfg.runtimeFile = L"%ProgramData%\\fssentry\\runtime.json";
     cfg.noise       = NoiseConfig{};
@@ -134,6 +136,16 @@ bool ParseConfigText(const std::string& utf8Text, AppConfig& out)
                 try {
                     int v = std::stoi(val);
                     if (v >= 1) out.rebaseKeep = v;
+                } catch (...) {}
+            } else if (key == "max_repo_mb") {
+                try {
+                    long long v = std::stoll(val);
+                    if (v >= 0) out.maxRepoMb = static_cast<uint64_t>(v);
+                } catch (...) {}
+            } else if (key == "max_age_days") {
+                try {
+                    int v = std::stoi(val);
+                    if (v >= 0) out.maxAgeDays = v;
                 } catch (...) {}
             }
         } else if (section == "daemon") {
@@ -200,7 +212,9 @@ std::string SerializeConfigText(const AppConfig& cfg)
     oss << "[general]\n"
         << "repo_path = " << ToUtf8(cfg.repoPath) << "\n"
         << "max_versions = " << cfg.maxVersions << "\n"
-        << "rebase_keep = " << cfg.rebaseKeep << "\n\n";
+        << "rebase_keep = " << cfg.rebaseKeep << "\n"
+        << "max_repo_mb = " << cfg.maxRepoMb << "\n"
+        << "max_age_days = " << cfg.maxAgeDays << "\n\n";
 
     oss << "[daemon]\n"
         << "pipe_name = " << ToUtf8(cfg.pipeName) << "\n"

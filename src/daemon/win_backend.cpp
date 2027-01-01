@@ -38,6 +38,8 @@ ServiceStatus WinSentryBackend::GetStatus()
         st.repoPath    = ToUtf8(config_.repoPath);
         st.maxVersions = config_.maxVersions;
         st.rebaseKeep  = config_.rebaseKeep;
+        st.maxRepoMb   = config_.maxRepoMb;
+        st.maxAgeDays  = config_.maxAgeDays;
     }
     st.trackedFiles = store_.ListTrackedPaths().size();
     st.monitoredProcesses = ListMonitoredProcesses();
@@ -114,12 +116,240 @@ bool WinSentryBackend::ReloadConfig(const std::string& configPath, size_t& outPr
     noiseDetector_.SetConfig(expanded.noise);
     noiseDetector_.SetAllowlist(expanded.noiseAllowlist);
 
+    int nextMaxVer = 20;
+    int nextRebaseKeep = 5;
+    RetentionChangedFn retCb;
     {
         std::lock_guard<std::mutex> lock(cfgMutex_);
         config_ = std::move(next);
         outProcessCount = config_.processes.size();
+        nextMaxVer = config_.maxVersions;
+        nextRebaseKeep = config_.rebaseKeep;
+        retCb = onRetentionChanged_;
     }
+    if (retCb) retCb(nextMaxVer, nextRebaseKeep);
     return true;
+}
+
+void WinSentryBackend::SetOnRetentionChanged(RetentionChangedFn cb)
+{
+    std::lock_guard<std::mutex> lock(cfgMutex_);
+    onRetentionChanged_ = std::move(cb);
+}
+
+void WinSentryBackend::OnSnapshotPersisted()
+{
+    InvalidateRepoSizeCache();
+    auto now = std::chrono::steady_clock::now();
+    {
+        std::lock_guard<std::mutex> lock(repoSizeMutex_);
+        if (lastAutoPruneAt_.time_since_epoch().count() != 0 &&
+            (now - lastAutoPruneAt_) < std::chrono::seconds(10)) {
+            return;
+        }
+        lastAutoPruneAt_ = now;
+    }
+    EnforceStorageQuota(false);
+}
+
+bool WinSentryBackend::SetStorageQuota(int maxVersions,
+                                       int rebaseKeep,
+                                       uint64_t maxRepoMb,
+                                       int maxAgeDays,
+                                       QuotaPruneResult& outPrune,
+                                       std::string& outErr)
+{
+    if (maxVersions < 0 || rebaseKeep < 1 || maxAgeDays < 0) {
+        outErr = "Invalid quota parameters";
+        return false;
+    }
+    if (maxVersions > 0 && rebaseKeep > maxVersions) {
+        rebaseKeep = maxVersions;
+    }
+
+    RetentionChangedFn retCb;
+    {
+        std::lock_guard<std::mutex> lock(cfgMutex_);
+        config_.maxVersions = maxVersions;
+        config_.rebaseKeep  = rebaseKeep;
+        config_.maxRepoMb   = maxRepoMb;
+        config_.maxAgeDays  = maxAgeDays;
+        retCb = onRetentionChanged_;
+        if (!defaultConfigPath_.empty()) {
+            SaveConfigToFile(defaultConfigPath_, config_);
+        }
+    }
+    if (retCb) retCb(maxVersions, rebaseKeep);
+    outPrune = EnforceStorageQuota(true);
+    return true;
+}
+
+QuotaPruneResult WinSentryBackend::PruneStorage()
+{
+    return EnforceStorageQuota(true);
+}
+
+QuotaPruneResult WinSentryBackend::EnforceStorageQuota(bool /*force*/)
+{
+    std::lock_guard<std::mutex> pruneLock(pruneMutex_);
+    QuotaPruneResult res;
+
+    int maxVersions = 20;
+    int rebaseKeep = 5;
+    uint64_t maxRepoMb = 1024;
+    int maxAgeDays = 14;
+    {
+        std::lock_guard<std::mutex> lock(cfgMutex_);
+        maxVersions = config_.maxVersions;
+        rebaseKeep  = config_.rebaseKeep;
+        maxRepoMb   = config_.maxRepoMb;
+        maxAgeDays  = config_.maxAgeDays;
+    }
+    if (rebaseKeep < 1) rebaseKeep = 1;
+
+    struct TrackedEntry {
+        std::wstring path;
+        int versionCount = 0;
+        int latestVer = -1;
+        uint64_t lastTimestamp = 0;
+        uint64_t diskBytes = 0;
+        bool deleted = false;
+    };
+
+    auto allPaths = store_.ListTrackedPaths();
+    std::vector<TrackedEntry> entries;
+    entries.reserve(allPaths.size());
+
+    uint64_t totalBytes = 0;
+    for (const auto& wpath : allPaths) {
+        auto vers = store_.GetVersions(wpath);
+        uint64_t diskBytes = store_.GetTrackedFileDiskUsage(wpath);
+        totalBytes += diskBytes;
+        TrackedEntry e;
+        e.path = wpath;
+        e.versionCount = static_cast<int>(vers.size());
+        if (!vers.empty()) {
+            e.latestVer = vers.back().version;
+            for (const auto& si : vers) {
+                if (si.timestamp > e.lastTimestamp) e.lastTimestamp = si.timestamp;
+            }
+        }
+        e.diskBytes = diskBytes;
+        entries.push_back(std::move(e));
+    }
+    res.bytesBefore = totalBytes;
+
+    // 阶段 0：按保留天数清理过期快照（FILETIME 单位：100ns）
+    if (maxAgeDays > 0) {
+        FILETIME ftNow = {};
+        GetSystemTimeAsFileTime(&ftNow);
+        uint64_t nowTicks = (static_cast<uint64_t>(ftNow.dwHighDateTime) << 32) | ftNow.dwLowDateTime;
+        uint64_t maxAgeTicks = static_cast<uint64_t>(maxAgeDays) * 86400ULL * 10000000ULL;
+        uint64_t cutoff = (nowTicks > maxAgeTicks) ? (nowTicks - maxAgeTicks) : 0;
+        for (auto& e : entries) {
+            if (e.deleted) continue;
+            if (e.lastTimestamp > 0 && e.lastTimestamp < cutoff) {
+                if (store_.DeleteTrackedFile(e.path)) {
+                    verTracker_.SetState(e.path, 0, "");
+                    totalBytes = (totalBytes > e.diskBytes) ? (totalBytes - e.diskBytes) : 0;
+                    e.diskBytes = 0;
+                    e.deleted = true;
+                    ++res.expiredFilesDeleted;
+                }
+            }
+        }
+    }
+
+    // 阶段 1a：压缩超出单文件 max_versions 上限的历史版本链
+    if (maxVersions > 0) {
+        for (auto& e : entries) {
+            if (e.deleted) continue;
+            if (e.versionCount > maxVersions && e.latestVer >= 0) {
+                int keep = std::min(rebaseKeep, e.versionCount);
+                if (store_.RebaseChain(e.path, e.latestVer, keep)) {
+                    verTracker_.ResetAfterRebase(e.path, keep);
+                    uint64_t afterSz = store_.GetTrackedFileDiskUsage(e.path);
+                    totalBytes = (totalBytes > e.diskBytes) ? (totalBytes - e.diskBytes + afterSz) : afterSz;
+                    e.diskBytes = afterSz;
+                    e.versionCount = keep;
+                    e.latestVer = keep - 1;
+                    ++res.rebasedFiles;
+                }
+            }
+        }
+    }
+
+    // 阶段 1b & 2：若超过全局容量上限 max_repo_mb，回落至 80% 安全水位
+    if (maxRepoMb > 0) {
+        uint64_t maxBytes = maxRepoMb * 1024ULL * 1024ULL;
+        if (totalBytes > maxBytes) {
+            uint64_t targetBytes = (maxBytes * 80ULL) / 100ULL;
+
+            // 阶段 1b：优先压缩多版本文件的旧历史链（体积大的文件优先），尽量保留文件本身
+            std::vector<size_t> idxBySize;
+            for (size_t i = 0; i < entries.size(); ++i) {
+                if (!entries[i].deleted && entries[i].versionCount > 1) idxBySize.push_back(i);
+            }
+            std::sort(idxBySize.begin(), idxBySize.end(), [&](size_t a, size_t b) {
+                return entries[a].diskBytes > entries[b].diskBytes;
+            });
+
+            const int keepPasses[2] = { std::max(1, std::min(rebaseKeep, 3)), 1 };
+            for (int targetKeep : keepPasses) {
+                if (totalBytes <= targetBytes) break;
+                for (size_t idx : idxBySize) {
+                    if (totalBytes <= targetBytes) break;
+                    auto& e = entries[idx];
+                    if (e.deleted || e.versionCount <= targetKeep || e.latestVer < 0) continue;
+                    if (store_.RebaseChain(e.path, e.latestVer, targetKeep)) {
+                        verTracker_.ResetAfterRebase(e.path, targetKeep);
+                        uint64_t afterSz = store_.GetTrackedFileDiskUsage(e.path);
+                        totalBytes = (totalBytes > e.diskBytes) ? (totalBytes - e.diskBytes + afterSz) : afterSz;
+                        e.diskBytes = afterSz;
+                        e.versionCount = targetKeep;
+                        e.latestVer = targetKeep - 1;
+                        ++res.rebasedFiles;
+                    }
+                }
+            }
+
+            // 阶段 2：仍超限时，按 LRU（最久未变更的文件优先；同时间戳体积大者优先）淘汰文件快照
+            if (totalBytes > targetBytes) {
+                std::vector<size_t> idxLru;
+                for (size_t i = 0; i < entries.size(); ++i) {
+                    if (!entries[i].deleted) idxLru.push_back(i);
+                }
+                std::sort(idxLru.begin(), idxLru.end(), [&](size_t a, size_t b) {
+                    if (entries[a].lastTimestamp != entries[b].lastTimestamp) {
+                        return entries[a].lastTimestamp < entries[b].lastTimestamp;
+                    }
+                    return entries[a].diskBytes > entries[b].diskBytes;
+                });
+
+                for (size_t idx : idxLru) {
+                    if (totalBytes <= targetBytes) break;
+                    auto& e = entries[idx];
+                    if (e.deleted) continue;
+                    if (store_.DeleteTrackedFile(e.path)) {
+                        verTracker_.SetState(e.path, 0, "");
+                        totalBytes = (totalBytes > e.diskBytes) ? (totalBytes - e.diskBytes) : 0;
+                        e.diskBytes = 0;
+                        e.deleted = true;
+                        ++res.evictedFilesDeleted;
+                    }
+                }
+            }
+        }
+    }
+
+    res.bytesAfter = totalBytes;
+    {
+        std::lock_guard<std::mutex> lock(repoSizeMutex_);
+        cachedRepoSizeBytes_ = totalBytes;
+        cachedRepoSizeAt_ = std::chrono::steady_clock::now();
+        repoSizeDirty_ = false;
+    }
+    return res;
 }
 
 bool WinSentryBackend::SetRepoPath(const std::string& newRepoPath,
@@ -511,7 +741,7 @@ CaptureResult WinSentryBackend::CaptureSnapshot(const std::string& path,
     }
 
     if (!recursive) {
-        if (!out.captured.empty()) InvalidateRepoSizeCache();
+        if (!out.captured.empty()) OnSnapshotPersisted();
         return out;
     }
 
@@ -551,7 +781,7 @@ CaptureResult WinSentryBackend::CaptureSnapshot(const std::string& path,
             captureOneFile(it->path().wstring());
         }
     }
-    if (!out.captured.empty()) InvalidateRepoSizeCache();
+    if (!out.captured.empty()) OnSnapshotPersisted();
     return out;
 }
 

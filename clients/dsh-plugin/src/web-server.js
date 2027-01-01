@@ -216,6 +216,15 @@ export function createFssentryWebHandler(client, options = {}) {
         );
         return;
       }
+      if (method === 'POST' && pathname === '/api/config/quota') {
+        const body = await readJsonBody(req);
+        sendJson(res, 200, await client.setStorageQuota(body || {}));
+        return;
+      }
+      if (method === 'POST' && pathname === '/api/storage/prune') {
+        sendJson(res, 200, await client.pruneStorage());
+        return;
+      }
       if (method === 'GET' && pathname === '/api/files') {
         const prefix = url.searchParams.get('prefix') || '';
         sendJson(res, 200, await client.listFiles(prefix));

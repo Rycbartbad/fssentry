@@ -4,6 +4,7 @@
 
 #include "capture/etw_capture.h"
 
+#include <atomic>
 #include <condition_variable>
 #include <cstdint>
 #include <deque>
@@ -40,6 +41,7 @@ public:
 
     void SetOnSnapshotCreated(SnapshotCreatedFn cb);
     void SetOnContentInspect(ContentInspectFn cb);
+    void SetRetention(int maxVersions, int rebaseKeep);
 
     void Start();
     void Stop();
@@ -59,8 +61,8 @@ private:
 
     SnapshotStore& store_;
     VersionTracker& verTracker_;
-    int maxVersions_;
-    int rebaseKeep_;
+    std::atomic<int> maxVersions_;
+    std::atomic<int> rebaseKeep_;
 
     SnapshotCreatedFn onSnapshotCreated_;
     ContentInspectFn onContentInspect_;

@@ -2,6 +2,7 @@
 /// @brief 外部配置文件加载、序列化与默认配置管理
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -18,8 +19,10 @@ struct NoiseConfig {
 
 struct AppConfig {
     std::wstring repoPath = L"%ProgramData%\\fssentry\\repo";
-    int maxVersions = 50;
-    int rebaseKeep  = 10;
+    int maxVersions = 20;
+    int rebaseKeep  = 5;
+    uint64_t maxRepoMb = 1024;      // 0 = 不限制；默认 1024 MB（超出后自动淘汰至 80%）
+    int maxAgeDays     = 14;        // 0 = 不限制；默认 14 天过期淘汰
 
     std::wstring pipeName    = L"\\\\.\\pipe\\fssentry";
     std::wstring runtimeFile = L"%ProgramData%\\fssentry\\runtime.json";

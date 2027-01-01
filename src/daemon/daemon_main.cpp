@@ -236,6 +236,10 @@ static int RunDaemonCore(const DaemonOptions& opts, std::atomic<bool>& runningFl
     SnapshotWorker worker(store, verTracker, cfg.maxVersions, cfg.rebaseKeep);
 
     WinSentryBackend backend(store, verTracker, tracker, noiseDetector, rawCfg, configPath);
+    backend.SetOnRetentionChanged([&](int mv, int rk) {
+        worker.SetRetention(mv, rk);
+    });
+    backend.PruneStorage();
     SentryService service(backend, eventBus);
 
     // 绑定异步内容检测（维度 E），在工作线程读盘时执行，不阻塞 ETW 热路径
@@ -263,6 +267,7 @@ static int RunDaemonCore(const DaemonOptions& opts, std::atomic<bool>& runningFl
     // 绑定快照创建事件广播（遵循 schema_v1.md 中的 snapshot.created 约定）
     worker.SetOnSnapshotCreated([&](const std::wstring& path, int version,
                                     uint64_t timestamp, uint64_t fileSize) {
+        backend.OnSnapshotPersisted();
         std::ostringstream ev;
         ev << "\"timestamp\":" << timestamp
            << ",\"path\":" << JsonQuote(ToUtf8(path))
@@ -389,6 +394,7 @@ static int RunDaemonCore(const DaemonOptions& opts, std::atomic<bool>& runningFl
         ULONGLONG now = GetTickCount64();
         if (now - lastDecayTick >= 60000ULL) {
             noiseDetector.DecayStaleEntries(now);
+            backend.PruneStorage();
             lastDecayTick = now;
         }
     }

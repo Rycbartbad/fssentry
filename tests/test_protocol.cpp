@@ -29,7 +29,33 @@ public:
     }
 
     ServiceStatus GetStatus() override {
-        return {"C:\\ProgramData\\fssentry\\repo", versions_.size(), {1024, 2048}, 50, 10};
+        ServiceStatus st;
+        st.repoPath = "C:\\ProgramData\\fssentry\\repo";
+        st.trackedFiles = versions_.size();
+        st.monitoredPids = {1024, 2048};
+        st.maxVersions = maxVersions_;
+        st.rebaseKeep = rebaseKeep_;
+        st.maxRepoMb = maxRepoMb_;
+        st.maxAgeDays = maxAgeDays_;
+        return st;
+    }
+
+    bool SetStorageQuota(int maxVersions,
+                         int rebaseKeep,
+                         uint64_t maxRepoMb,
+                         int maxAgeDays,
+                         QuotaPruneResult& outPrune,
+                         std::string&) override {
+        maxVersions_ = maxVersions;
+        rebaseKeep_ = rebaseKeep;
+        maxRepoMb_ = maxRepoMb;
+        maxAgeDays_ = maxAgeDays;
+        outPrune = {1, 2, 0, 2048, 1024};
+        return true;
+    }
+
+    QuotaPruneResult PruneStorage() override {
+        return {0, 1, 1, 4096, 2048};
     }
 
     bool ReloadConfig(const std::string&, size_t& outProcessCount) override {
@@ -192,6 +218,10 @@ private:
     std::vector<std::string> branches_;
     std::vector<std::string> blacklist_;
     std::vector<uint32_t> pids_ = {1024, 2048};
+    int maxVersions_ = 20;
+    int rebaseKeep_ = 5;
+    uint64_t maxRepoMb_ = 1024;
+    int maxAgeDays_ = 14;
 };
 
 } // anonymous namespace
@@ -397,6 +427,20 @@ static void TestRpcAndSentryService() {
         R"({"jsonrpc":"2.0","id":"13","token":"secret-token-123","method":"blacklist.list","params":{}})"
     );
     TEST_CHECK(listBlResp.find("D:\\\\tmp\\\\*") != std::string::npos);
+
+    // 11. config.set_quota & storage.prune
+    std::string setQuotaResp = dispatcher.DispatchRaw(
+        R"({"jsonrpc":"2.0","id":"14","token":"secret-token-123","method":"config.set_quota","params":{"max_versions":15,"rebase_keep":4,"max_repo_mb":512,"max_age_days":7}})"
+    );
+    TEST_CHECK(setQuotaResp.find("\"ok\":true") != std::string::npos);
+    TEST_CHECK(setQuotaResp.find("\"max_repo_mb\":512") != std::string::npos);
+    TEST_CHECK(setQuotaResp.find("\"max_versions\":15") != std::string::npos);
+
+    std::string pruneResp = dispatcher.DispatchRaw(
+        R"({"jsonrpc":"2.0","id":"15","token":"secret-token-123","method":"storage.prune","params":{}})"
+    );
+    TEST_CHECK(pruneResp.find("\"evicted_deleted\":1") != std::string::npos);
+    TEST_CHECK(pruneResp.find("\"bytes_after\":2048") != std::string::npos);
 
     bus.Unsubscribe(subId);
     TEST_CHECK(bus.SubscriberCount() == 0);

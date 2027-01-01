@@ -128,6 +128,9 @@ public:
     /// @brief 删除单个文件的全部快照与分支目录
     bool DeleteTrackedFile(const std::wstring& fullPath);
 
+    /// @brief 计算单个已追踪文件在仓库中占用的磁盘字节数（含所有版本与分支）
+    uint64_t GetTrackedFileDiskUsage(const std::wstring& fullPath) const;
+
     /// @brief 运行期切换快照仓库路径（自动创建 snapshots 目录）
     bool SetRepoPath(const std::wstring& newRepoPath);
 

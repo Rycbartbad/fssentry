@@ -24,11 +24,21 @@ struct ServiceStatus {
     std::string repoPath;
     size_t trackedFiles = 0;
     std::vector<uint32_t> monitoredPids;
-    int maxVersions = 50;
-    int rebaseKeep = 10;
+    int maxVersions = 20;
+    int rebaseKeep = 5;
     std::vector<MonitoredProcessInfo> monitoredProcesses;
     uint64_t memoryBytes = 0;
     uint64_t repoSizeBytes = 0;
+    uint64_t maxRepoMb = 1024;
+    int maxAgeDays = 14;
+};
+
+struct QuotaPruneResult {
+    size_t expiredFilesDeleted = 0;
+    size_t rebasedFiles = 0;
+    size_t evictedFilesDeleted = 0;
+    uint64_t bytesBefore = 0;
+    uint64_t bytesAfter = 0;
 };
 
 struct TrackedFileSummary {
@@ -85,6 +95,13 @@ public:
                              bool& /*outMigrated*/,
                              bool& /*outDeletedOld*/,
                              std::string& /*outErr*/) { return false; }
+    virtual bool SetStorageQuota(int /*maxVersions*/,
+                                 int /*rebaseKeep*/,
+                                 uint64_t /*maxRepoMb*/,
+                                 int /*maxAgeDays*/,
+                                 QuotaPruneResult& /*outPrune*/,
+                                 std::string& /*outErr*/) { return false; }
+    virtual QuotaPruneResult PruneStorage() { return {}; }
     virtual std::vector<TrackedFileSummary> ListFiles(const std::string& prefix) = 0;
     virtual std::vector<VersionEntry> ListVersions(const std::string& path,
                                                    const std::string& branch) = 0;
@@ -142,6 +159,8 @@ private:
     RpcResponse HandleStatusGet(const RpcRequest& req);
     RpcResponse HandleConfigReload(const RpcRequest& req);
     RpcResponse HandleConfigSetRepoPath(const RpcRequest& req);
+    RpcResponse HandleConfigSetQuota(const RpcRequest& req);
+    RpcResponse HandleStoragePrune(const RpcRequest& req);
     RpcResponse HandleTreeList(const RpcRequest& req);
     RpcResponse HandleVersionList(const RpcRequest& req);
     RpcResponse HandleVersionShow(const RpcRequest& req);

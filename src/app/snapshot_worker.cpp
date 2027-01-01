@@ -38,6 +38,12 @@ void SnapshotWorker::SetOnContentInspect(ContentInspectFn cb)
     onContentInspect_ = std::move(cb);
 }
 
+void SnapshotWorker::SetRetention(int maxVersions, int rebaseKeep)
+{
+    maxVersions_.store(maxVersions >= 0 ? maxVersions : 0);
+    rebaseKeep_.store(rebaseKeep >= 1 ? rebaseKeep : 1);
+}
+
 void SnapshotWorker::Start()
 {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -127,10 +133,13 @@ void SnapshotWorker::ProcessTask(const Task& task)
         verTracker_.RecordSnapshot(task.path, hash);
         int publishedVer = si.version;
         int vc = verTracker_.GetVersionCount(task.path);
-        if (maxVersions_ > 0 && vc >= maxVersions_) {
-            if (store_.RebaseChain(task.path, vc - 1, rebaseKeep_)) {
-                verTracker_.ResetAfterRebase(task.path, rebaseKeep_);
-                publishedVer = rebaseKeep_ - 1;
+        int mv = maxVersions_.load();
+        int rk = rebaseKeep_.load();
+        if (rk < 1) rk = 1;
+        if (mv > 0 && vc >= mv) {
+            if (store_.RebaseChain(task.path, vc - 1, rk)) {
+                verTracker_.ResetAfterRebase(task.path, rk);
+                publishedVer = rk - 1;
             }
         }
         if (createdCb) {

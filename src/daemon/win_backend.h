@@ -10,6 +10,7 @@
 #include "storage/version_tracker.h"
 
 #include <chrono>
+#include <functional>
 #include <mutex>
 #include <string>
 
@@ -34,6 +35,13 @@ public:
                      bool& outMigrated,
                      bool& outDeletedOld,
                      std::string& outErr) override;
+    bool SetStorageQuota(int maxVersions,
+                         int rebaseKeep,
+                         uint64_t maxRepoMb,
+                         int maxAgeDays,
+                         QuotaPruneResult& outPrune,
+                         std::string& outErr) override;
+    QuotaPruneResult PruneStorage() override;
     std::vector<TrackedFileSummary> ListFiles(const std::string& prefix) override;
     std::vector<VersionEntry> ListVersions(const std::string& path,
                                            const std::string& branch) override;
@@ -85,10 +93,17 @@ public:
     /// @brief 供守护进程在自动静音触发时热更新黑名单并持久化到配置
     void ApplyAutoMutedPattern(const std::wstring& pattern);
 
+    using RetentionChangedFn = std::function<void(int maxVersions, int rebaseKeep)>;
+    void SetOnRetentionChanged(RetentionChangedFn cb);
+
+    /// @brief 供快照创建后调用：失效体积缓存并按节流周期检查全局容量淘汰
+    void OnSnapshotPersisted();
+
 private:
     void SyncBlacklistAndPersistLocked();
     void InvalidateRepoSizeCache();
     uint64_t ComputeRepoSizeBytes();
+    QuotaPruneResult EnforceStorageQuota(bool force);
 
     SnapshotStore& store_;
     VersionTracker& verTracker_;
@@ -98,8 +113,11 @@ private:
     std::wstring defaultConfigPath_;
     std::mutex cfgMutex_;
     std::mutex repoSizeMutex_;
+    std::mutex pruneMutex_;
+    RetentionChangedFn onRetentionChanged_;
     uint64_t cachedRepoSizeBytes_ = 0;
     std::chrono::steady_clock::time_point cachedRepoSizeAt_{};
+    std::chrono::steady_clock::time_point lastAutoPruneAt_{};
     bool repoSizeDirty_ = true;
 };
 
