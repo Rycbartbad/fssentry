@@ -3,6 +3,7 @@
  * @description 零依赖 HTTP + SSE 路由与本地 Web UI 服务（同时支持挂载到 DSH `ctx.web.register` 与独立 127.0.0.1 服务）
  */
 
+import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -47,6 +48,127 @@ function sendFile(res, filePath, contentType) {
     'Cache-Control': 'no-cache',
   });
   res.end(body);
+}
+
+function sumTreeBytes(dirPath) {
+  let total = 0;
+  let entries;
+  try {
+    entries = fs.readdirSync(dirPath, { withFileTypes: true });
+  } catch {
+    return 0;
+  }
+  for (const ent of entries) {
+    const full = path.join(dirPath, ent.name);
+    if (ent.isDirectory()) {
+      total += sumTreeBytes(full);
+    } else if (ent.isFile()) {
+      try {
+        total += fs.statSync(full).size;
+      } catch {
+        // ignore transient file
+      }
+    }
+  }
+  return total;
+}
+
+function scanStorageUsage(repoPath) {
+  const snapsRoot = path.join(repoPath, 'snapshots');
+  const files = [];
+  const dirMap = new Map();
+  let totalBytes = 0;
+
+  const walk = (curDir, relParts) => {
+    let entries;
+    try {
+      entries = fs.readdirSync(curDir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    let hasBase = false;
+    let verCount = 0;
+    for (const ent of entries) {
+      if (ent.isFile()) {
+        if (ent.name === 'v0') {
+          hasBase = true;
+          verCount++;
+        } else if (/^v\d+\.delta$/i.test(ent.name)) {
+          verCount++;
+        }
+      }
+    }
+    if (hasBase && relParts.length >= 2) {
+      const bytes = sumTreeBytes(curDir);
+      totalBytes += bytes;
+      const drive = relParts[0];
+      const fullPath = drive.length === 1 ? `${drive}:\\${relParts.slice(1).join('\\')}` : relParts.join('\\');
+      const lastSep = fullPath.lastIndexOf('\\');
+      const dir = lastSep > 0 ? fullPath.slice(0, lastSep) : fullPath;
+      const name = lastSep >= 0 ? fullPath.slice(lastSep + 1) : fullPath;
+      files.push({ path: fullPath, name, dir, bytes, versions: verCount });
+      const dkey = dir.toLowerCase();
+      const prev = dirMap.get(dkey);
+      if (prev) {
+        prev.bytes += bytes;
+        prev.file_count += 1;
+      } else {
+        dirMap.set(dkey, { dir, bytes, file_count: 1 });
+      }
+      return;
+    }
+    for (const ent of entries) {
+      if (ent.isDirectory() && ent.name !== '.branches') {
+        walk(path.join(curDir, ent.name), relParts.concat(ent.name));
+      }
+    }
+  };
+
+  if (fs.existsSync(snapsRoot)) {
+    walk(snapsRoot, []);
+  }
+  files.sort((a, b) => b.bytes - a.bytes);
+  const dirs = Array.from(dirMap.values()).sort((a, b) => b.bytes - a.bytes);
+  return {
+    repo_path: repoPath,
+    total_bytes: totalBytes,
+    file_count: files.length,
+    dirs: dirs.slice(0, 60),
+    files: files.slice(0, 60),
+  };
+}
+
+function pickFolderDialogWin(initialPath) {
+  return new Promise((resolve, reject) => {
+    const safeInit = String(initialPath || '').replace(/'/g, "''");
+    const script = [
+      '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
+      'Add-Type -AssemblyName System.Windows.Forms',
+      '$dlg = New-Object System.Windows.Forms.FolderBrowserDialog',
+      "$dlg.Description = '选择快照仓库目录'",
+      '$dlg.UseDescriptionForTitle = $true',
+      '$dlg.ShowNewFolderButton = $true',
+      safeInit ? `if (Test-Path -LiteralPath '${safeInit}') { $dlg.SelectedPath = '${safeInit}' }` : '',
+      '$form = New-Object System.Windows.Forms.Form',
+      '$form.TopMost = $true',
+      '$res = $dlg.ShowDialog($form)',
+      '$form.Dispose()',
+      'if ($res -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $dlg.SelectedPath }',
+    ].filter(Boolean).join('; ');
+    execFile(
+      'powershell.exe',
+      ['-NoProfile', '-STA', '-Command', script],
+      { windowsHide: true, timeout: 120000, encoding: 'utf8' },
+      (err, stdout) => {
+        if (err) {
+          reject(new Error('无法打开系统目录选择框'));
+          return;
+        }
+        const chosen = String(stdout || '').trim();
+        resolve({ cancelled: !chosen, path: chosen });
+      },
+    );
+  });
 }
 
 function readJsonBody(req) {
@@ -223,6 +345,32 @@ export function createFssentryWebHandler(client, options = {}) {
       }
       if (method === 'POST' && pathname === '/api/storage/prune') {
         sendJson(res, 200, await client.pruneStorage());
+        return;
+      }
+      if (method === 'GET' && pathname === '/api/storage/usage') {
+        const st = await client.getStatus();
+        sendJson(res, 200, scanStorageUsage(String((st && st.repo_path) || '')));
+        return;
+      }
+      if (method === 'POST' && pathname === '/api/repo/open') {
+        const st = await client.getStatus();
+        const repoPath = String((st && st.repo_path) || '').trim();
+        if (!repoPath) {
+          sendJson(res, 400, { error: 'Repository path is not configured' });
+          return;
+        }
+        if (!fs.existsSync(repoPath)) {
+          fs.mkdirSync(repoPath, { recursive: true });
+        }
+        const child = spawn('explorer.exe', [repoPath], { detached: true, stdio: 'ignore', windowsHide: false });
+        child.unref();
+        sendJson(res, 200, { opened: true, path: repoPath });
+        return;
+      }
+      if (method === 'POST' && pathname === '/api/repo/pick') {
+        const body = await readJsonBody(req);
+        const picked = await pickFolderDialogWin(String(body.initial_path || ''));
+        sendJson(res, 200, picked);
         return;
       }
       if (method === 'GET' && pathname === '/api/files') {

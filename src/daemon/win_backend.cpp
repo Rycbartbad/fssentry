@@ -46,6 +46,7 @@ ServiceStatus WinSentryBackend::GetStatus()
         st.rebaseKeep  = config_.rebaseKeep;
         st.maxRepoMb   = config_.maxRepoMb;
         st.maxAgeDays  = config_.maxAgeDays;
+        st.maxFileMb   = config_.maxFileMb;
     }
     st.trackedFiles = store_.ListTrackedPaths().size();
     st.monitoredProcesses = ListMonitoredProcesses();
@@ -124,6 +125,7 @@ bool WinSentryBackend::ReloadConfig(const std::string& configPath, size_t& outPr
 
     int nextMaxVer = 20;
     int nextRebaseKeep = 5;
+    uint64_t nextMaxFileMb = 100;
     RetentionChangedFn retCb;
     {
         std::lock_guard<std::mutex> lock(cfgMutex_);
@@ -131,9 +133,10 @@ bool WinSentryBackend::ReloadConfig(const std::string& configPath, size_t& outPr
         outProcessCount = config_.processes.size();
         nextMaxVer = config_.maxVersions;
         nextRebaseKeep = config_.rebaseKeep;
+        nextMaxFileMb = config_.maxFileMb;
         retCb = onRetentionChanged_;
     }
-    if (retCb) retCb(nextMaxVer, nextRebaseKeep);
+    if (retCb) retCb(nextMaxVer, nextRebaseKeep, nextMaxFileMb * 1024ULL * 1024ULL);
     return true;
 }
 
@@ -162,6 +165,7 @@ bool WinSentryBackend::SetStorageQuota(int maxVersions,
                                        int rebaseKeep,
                                        uint64_t maxRepoMb,
                                        int maxAgeDays,
+                                       uint64_t maxFileMb,
                                        QuotaPruneResult& outPrune,
                                        std::string& outErr)
 {
@@ -180,12 +184,13 @@ bool WinSentryBackend::SetStorageQuota(int maxVersions,
         config_.rebaseKeep  = rebaseKeep;
         config_.maxRepoMb   = maxRepoMb;
         config_.maxAgeDays  = maxAgeDays;
+        config_.maxFileMb   = maxFileMb;
         retCb = onRetentionChanged_;
         if (!defaultConfigPath_.empty()) {
             SaveConfigToFile(defaultConfigPath_, config_);
         }
     }
-    if (retCb) retCb(maxVersions, rebaseKeep);
+    if (retCb) retCb(maxVersions, rebaseKeep, maxFileMb * 1024ULL * 1024ULL);
     outPrune = EnforceStorageQuota(true);
     return true;
 }
@@ -686,13 +691,18 @@ CaptureResult WinSentryBackend::CaptureSnapshot(const std::string& path,
         return out;
     }
 
-    int maxVersions = 50;
-    int rebaseKeep = 10;
+    int maxVersions = 20;
+    int rebaseKeep = 5;
+    uint64_t cfgMaxFileMb = 100;
     {
         std::lock_guard<std::mutex> lock(cfgMutex_);
         maxVersions = config_.maxVersions;
         rebaseKeep = config_.rebaseKeep;
+        cfgMaxFileMb = config_.maxFileMb;
     }
+    uint64_t effectiveMaxFileBytes = (cfgMaxFileMb > 0)
+        ? (cfgMaxFileMb * 1024ULL * 1024ULL)
+        : maxFileBytes;
 
     auto captureOneFile = [&](const std::wstring& filePath) {
         if (procTracker_.IsPathBlacklisted(filePath)) {
@@ -706,7 +716,7 @@ CaptureResult WinSentryBackend::CaptureSnapshot(const std::string& path,
             return;
         }
         uint64_t fileSize = (static_cast<uint64_t>(fad.nFileSizeHigh) << 32) | fad.nFileSizeLow;
-        if (maxFileBytes > 0 && fileSize > maxFileBytes) {
+        if (effectiveMaxFileBytes > 0 && fileSize > effectiveMaxFileBytes) {
             out.skipped++;
             return;
         }

@@ -33,7 +33,8 @@ public:
     SnapshotWorker(SnapshotStore& store,
                    VersionTracker& verTracker,
                    int maxVersions,
-                   int rebaseKeep);
+                   int rebaseKeep,
+                   uint64_t maxFileBytes = 100ULL * 1024ULL * 1024ULL);
     ~SnapshotWorker();
 
     SnapshotWorker(const SnapshotWorker&) = delete;
@@ -41,7 +42,7 @@ public:
 
     void SetOnSnapshotCreated(SnapshotCreatedFn cb);
     void SetOnContentInspect(ContentInspectFn cb);
-    void SetRetention(int maxVersions, int rebaseKeep);
+    void SetRetention(int maxVersions, int rebaseKeep, uint64_t maxFileBytes);
 
     void Start();
     void Stop();
@@ -63,6 +64,7 @@ private:
     VersionTracker& verTracker_;
     std::atomic<int> maxVersions_;
     std::atomic<int> rebaseKeep_;
+    std::atomic<uint64_t> maxFileBytes_;
 
     SnapshotCreatedFn onSnapshotCreated_;
     ContentInspectFn onContentInspect_;

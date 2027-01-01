@@ -232,7 +232,15 @@ window.__ModuleLoader__.load({
       ".fss-meter{width:100%;height:6px;border-radius:999px;background:var(--md-surface-container);overflow:hidden;margin:10px 0 16px;}",
       ".fss-meter-fill{height:100%;border-radius:999px;background:var(--md-primary);transition:width .25s var(--md-ease);}",
       ".fss-meter-fill.warn{background:var(--md-amber);}",
-      ".fss-meter-fill.danger{background:var(--md-red);}"
+      ".fss-meter-fill.danger{background:var(--md-red);}",
+      ".fss-usage-box{border:1px solid var(--md-hairline);border-radius:12px;background:var(--md-surface-low);padding:12px 14px;margin:0 0 16px;}",
+      ".fss-usage-row{display:flex;align-items:center;gap:12px;padding:7px 4px;border-bottom:1px solid var(--md-hairline);font-size:12.5px;}",
+      ".fss-usage-row:last-child{border-bottom:none;}",
+      ".fss-usage-bar{width:64px;height:5px;border-radius:999px;background:var(--md-surface-container);overflow:hidden;flex-shrink:0;}",
+      ".fss-usage-bar>i{display:block;height:100%;border-radius:999px;background:var(--md-primary);}",
+      ".fss-cfg-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:12px 0;border-top:1px solid var(--md-hairline);border-bottom:1px solid var(--md-hairline);}",
+      ".fss-cfg-kpi-v{font-size:18px;font-weight:500;font-variant-numeric:tabular-nums;color:var(--md-on-surface);line-height:1.25;}",
+      ".fss-cfg-kpi-l{font-size:12px;color:var(--md-on-surface-variant);margin-top:3px;}"
     ].join("\n");
 
     function ensureNativeStyles() {
@@ -597,8 +605,10 @@ window.__ModuleLoader__.load({
     /** 轻量插件配置卡片（插件 -> dsh-plugin-fssentry -> 设置） */
     function createPluginConfigCard(getLayout) {
       return function FssentryPluginConfigCard() {
-        var st = React.useState({ online: null, status: null, files: 0, noise: 0, error: "" });
+        var st = React.useState({ online: null, status: null, files: 0, error: "" });
         var state = st[0], setState = st[1];
+        var editingRepoSt = React.useState(false);
+        var editingRepo = editingRepoSt[0], setEditingRepo = editingRepoSt[1];
         var repoInputSt = React.useState("");
         var repoInput = repoInputSt[0], setRepoInput = repoInputSt[1];
         var msgSt = React.useState(null);
@@ -607,16 +617,14 @@ window.__ModuleLoader__.load({
         var refresh = React.useCallback(function () {
           Promise.all([
             apiGet("/api/status"),
-            apiGet("/api/files").catch(function () { return { files: [] }; }),
-            apiGet("/api/noise").catch(function () { return { candidates: [] }; })
+            apiGet("/api/files").catch(function () { return { files: [] }; })
           ])
             .then(function (arr) {
-              var suggest = (arr[2].candidates || []).filter(function (c) { return c.decision === "suggest"; }).length;
-              setState({ online: true, status: arr[0], files: (arr[1].files || []).length, noise: suggest, error: "" });
+              setState({ online: true, status: arr[0], files: (arr[1].files || []).length, error: "" });
               if (arr[0] && arr[0].repo_path) setRepoInput(arr[0].repo_path);
             })
             .catch(function (err) {
-              setState({ online: false, status: null, files: 0, noise: 0, error: err.message });
+              setState({ online: false, status: null, files: 0, error: err.message });
             });
         }, []);
 
@@ -627,59 +635,49 @@ window.__ModuleLoader__.load({
 
         var layout = getLayout();
         var pids = (state.status && state.status.monitored_pids) || [];
+        var usedBytes = Number((state.status && state.status.repo_size_bytes) || 0);
+        var memBytes = Number((state.status && state.status.memory_bytes) || 0);
+        var maxMb = Number((state.status && state.status.max_repo_mb) || 0);
+        var maxBytes = maxMb > 0 ? maxMb * 1024 * 1024 : 0;
+        var pct = maxBytes > 0 ? Math.min(100, Math.max(0, Math.round((usedBytes / maxBytes) * 1000) / 10)) : 0;
+        var fillCls = pct >= 90 ? "fss-meter-fill danger" : pct >= 75 ? "fss-meter-fill warn" : "fss-meter-fill";
 
         return h(
           "div",
           { className: "fss-root", style: { height: "auto", background: "transparent" } },
           h(
             "div",
-            { className: "fss-cfg" },
+            { className: "fss-cfg", style: { background: "var(--md-surface)", padding: "18px 20px", gap: 16 } },
             h(
               "div",
               { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" } },
               h(
                 "div",
-                null,
-                h("div", { style: { fontSize: 14, fontWeight: 600 } }, "变更历史"),
+                { style: { display: "flex", alignItems: "center", gap: 10 } },
+                h("span", { style: { color: "var(--md-primary)", display: "inline-flex" } }, IconHistory({ size: 20 })),
+                h("div", { style: { fontSize: 15, fontWeight: 600 } }, "变更历史"),
                 h(
-                  "div",
-                  { className: "fss-status-txt " + (state.online === true ? "online" : state.online === false ? "offline" : ""), style: { marginTop: 4 } },
+                  "span",
+                  { className: "fss-status-txt " + (state.online === true ? "online" : state.online === false ? "offline" : ""), style: { fontSize: 12.5 } },
                   h("span", { className: "fss-dot" }),
-                  state.online === true ? "fssentryd 运行中" : state.online === false ? "未连接 fssentryd" : "连接中…"
+                  state.online === true ? "运行中" : state.online === false ? "未连接" : "连接中"
                 )
               ),
-              h(
-                "div",
-                { className: "fss-actions" },
-                layout
-                  ? h(
-                      "button",
-                      {
-                        type: "button",
-                        className: "fss-btn filled",
-                        onClick: function () {
-                          try { layout.selectPanel(PANEL_ID); }
-                          catch (err) { setMsg({ kind: "err", text: "跳转失败: " + err.message }); }
-                        }
-                      },
-                      "打开变更历史",
-                      IconArrowRight()
-                    )
-                  : null,
-                h(
-                  "button",
-                  {
-                    type: "button",
-                    className: "fss-btn outlined",
-                    onClick: function () {
-                      apiPost("/api/config/reload", {})
-                        .then(function (r) { setMsg({ kind: "ok", text: "配置已重载" }); refresh(); })
-                        .catch(function (e) { setMsg({ kind: "err", text: "重载失败: " + e.message }); });
-                    }
-                  },
-                  "重载配置"
-                )
-              )
+              layout
+                ? h(
+                    "button",
+                    {
+                      type: "button",
+                      className: "fss-btn filled",
+                      onClick: function () {
+                        try { layout.selectPanel(PANEL_ID); }
+                        catch (err) { setMsg({ kind: "err", text: "跳转失败: " + err.message }); }
+                      }
+                    },
+                    "打开变更历史",
+                    IconArrowRight()
+                  )
+                : null
             ),
             msg
               ? h(
@@ -691,44 +689,97 @@ window.__ModuleLoader__.load({
               : null,
             h(
               "div",
-              { style: { display: "flex", gap: 28, fontSize: 12.5, color: "var(--md-on-surface-variant)", flexWrap: "wrap" } },
-              h("span", null, "已追踪文件 ", h("strong", { style: { color: "var(--md-on-surface)" } }, String(state.files))),
-              h("span", null, "监控进程 ", h("strong", { style: { color: "var(--md-on-surface)" } }, String(pids.length))),
-              h("span", null, "待审批过滤 ", h("strong", { style: { color: "var(--md-on-surface)" } }, String(state.noise)))
+              { className: "fss-cfg-kpis" },
+              h("div", null, h("div", { className: "fss-cfg-kpi-v" }, String(state.files)), h("div", { className: "fss-cfg-kpi-l" }, "追踪文件")),
+              h("div", null, h("div", { className: "fss-cfg-kpi-v" }, String(pids.length)), h("div", { className: "fss-cfg-kpi-l" }, "监控进程")),
+              h("div", null, h("div", { className: "fss-cfg-kpi-v" }, state.status ? formatBytes(memBytes) : "—"), h("div", { className: "fss-cfg-kpi-l" }, "内存占用")),
+              h("div", null, h("div", { className: "fss-cfg-kpi-v" }, state.status ? formatBytes(usedBytes) : "—"), h("div", { className: "fss-cfg-kpi-l" }, maxBytes > 0 ? ("上限 " + formatBytes(maxBytes)) : "仓库体积"))
             ),
+            maxBytes > 0
+              ? h("div", { className: "fss-meter", style: { margin: "-4px 0 0" } }, h("div", { className: fillCls, style: { width: pct + "%" } }))
+              : null,
             h(
               "div",
-              { style: { display: "flex", flexDirection: "column", gap: 6, paddingTop: 10, borderTop: "1px solid var(--md-hairline)" } },
-              h("label", { style: { fontSize: 12, color: "var(--md-on-surface-variant)", fontWeight: 500 } }, "快照仓库"),
-              h(
-                "div",
-                { className: "fss-actions" },
-                h("input", {
-                  type: "text",
-                  className: "fss-input fss-mono",
-                  style: { flex: 1, minWidth: 220 },
-                  placeholder: "D:\\fssentry\\repo",
-                  value: repoInput,
-                  onChange: function (e) { setRepoInput(e.target.value); }
-                }),
-                h(
-                  "button",
-                  {
-                    type: "button",
-                    className: "fss-btn sm tonal",
-                    disabled: !repoInput.trim(),
-                    onClick: function () {
-                      apiPost("/api/config/repo", { repo_path: repoInput.trim(), migrate: true, delete_old: true })
-                        .then(function (r) {
-                          setMsg({ kind: "ok", text: "已切换至 " + r.repo_path });
-                          refresh();
-                        })
-                        .catch(function (e) { setMsg({ kind: "err", text: "修改失败: " + e.message }); });
-                    }
-                  },
-                  "切换"
-                )
-              )
+              { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" } },
+              editingRepo
+                ? h(
+                    "div",
+                    { className: "fss-actions", style: { flex: 1, minWidth: 240, gap: 8 } },
+                    h("span", { style: { fontSize: 13.5, fontWeight: 500 } }, "快照仓库"),
+                    h("input", {
+                      type: "text",
+                      className: "fss-input fss-mono",
+                      style: { flex: 1, minWidth: 180 },
+                      placeholder: "D:\\fssentry\\repo",
+                      value: repoInput,
+                      onChange: function (e) { setRepoInput(e.target.value); }
+                    }),
+                    h(
+                      "button",
+                      {
+                        type: "button",
+                        className: "fss-btn sm outlined",
+                        onClick: function () {
+                          apiPost("/api/repo/pick", { initial_path: repoInput })
+                            .then(function (r) { if (r && !r.cancelled && r.path) setRepoInput(r.path); })
+                            .catch(function (e) { setMsg({ kind: "err", text: e.message }); });
+                        }
+                      },
+                      "浏览"
+                    ),
+                    h(
+                      "button",
+                      {
+                        type: "button",
+                        className: "fss-btn sm filled",
+                        disabled: !repoInput.trim(),
+                        onClick: function () {
+                          apiPost("/api/config/repo", { repo_path: repoInput.trim(), migrate: true, delete_old: true })
+                            .then(function (r) {
+                              setEditingRepo(false);
+                              setMsg({ kind: "ok", text: "已切换至 " + r.repo_path });
+                              refresh();
+                            })
+                            .catch(function (e) { setMsg({ kind: "err", text: "修改失败: " + e.message }); });
+                        }
+                      },
+                      "切换"
+                    ),
+                    h("button", { type: "button", className: "fss-btn sm", onClick: function () { setEditingRepo(false); } }, "取消")
+                  )
+                : [
+                    h(
+                      "div",
+                      { key: "rp", style: { display: "flex", alignItems: "center", gap: 10, minWidth: 0, flex: 1 } },
+                      h("span", { style: { fontSize: 13.5, fontWeight: 500, flexShrink: 0 } }, "快照仓库"),
+                      h("span", { className: "fss-mono", style: { fontSize: 13, color: "var(--md-on-surface-variant)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: (state.status && state.status.repo_path) || "" }, (state.status && state.status.repo_path) || "—")
+                    ),
+                    h(
+                      "div",
+                      { key: "ra", className: "fss-actions", style: { gap: 6 } },
+                      h(
+                        "button",
+                        {
+                          type: "button",
+                          className: "fss-btn sm",
+                          onClick: function () {
+                            apiPost("/api/repo/open", {})
+                              .catch(function (e) { setMsg({ kind: "err", text: "打开失败: " + e.message }); });
+                          }
+                        },
+                        "打开"
+                      ),
+                      h(
+                        "button",
+                        {
+                          type: "button",
+                          className: "fss-btn sm outlined",
+                          onClick: function () { setRepoInput((state.status && state.status.repo_path) || ""); setEditingRepo(true); }
+                        },
+                        "修改"
+                      )
+                    )
+                  ]
             )
           )
         );
@@ -837,8 +888,30 @@ window.__ModuleLoader__.load({
         var settingsTab = settingsTabSt[0], setSettingsTab = settingsTabSt[1];
         var ruleSearchSt = React.useState("");
         var ruleSearch = ruleSearchSt[0], setRuleSearch = ruleSearchSt[1];
-        var quotaEditSt = React.useState({ dirty: false, max_repo_mb: "1024", max_age_days: "14", max_versions: "20", rebase_keep: "5" });
+        var quotaEditSt = React.useState({ dirty: false, max_repo_mb: "1024", max_file_mb: "100", max_age_days: "14", max_versions: "20", rebase_keep: "5" });
         var quotaEdit = quotaEditSt[0], setQuotaEdit = quotaEditSt[1];
+        var usageOpenSt = React.useState(false);
+        var usageOpen = usageOpenSt[0], setUsageOpen = usageOpenSt[1];
+        var usageModeSt = React.useState("dirs");
+        var usageMode = usageModeSt[0], setUsageMode = usageModeSt[1];
+        var usageDataSt = React.useState({ loading: false, total_bytes: 0, dirs: [], files: [] });
+        var usageData = usageDataSt[0], setUsageData = usageDataSt[1];
+
+        var loadStorageUsage = React.useCallback(function () {
+          setUsageData(function (prev) { return Object.assign({}, prev, { loading: true }); });
+          return apiGet("/api/storage/usage")
+            .then(function (r) {
+              setUsageData({
+                loading: false,
+                total_bytes: Number(r.total_bytes || 0),
+                dirs: r.dirs || [],
+                files: r.files || []
+              });
+            })
+            .catch(function () {
+              setUsageData(function (prev) { return Object.assign({}, prev, { loading: false }); });
+            });
+        }, []);
 
         // 默认所有目录折叠，由用户按需展开
         var expandedSt = React.useState({});
@@ -938,6 +1011,7 @@ window.__ModuleLoader__.load({
                   return {
                     dirty: false,
                     max_repo_mb: String(Number(data.max_repo_mb || 0)),
+                    max_file_mb: String(Number(data.max_file_mb !== undefined ? data.max_file_mb : 100)),
                     max_age_days: String(Number(data.max_age_days || 0)),
                     max_versions: String(Number(data.max_versions || 0)),
                     rebase_keep: String(Number(data.rebase_keep || 5))
@@ -3165,13 +3239,104 @@ window.__ModuleLoader__.load({
               h("div", { className: "fss-cfg-group-title" }, "存储空间"),
               h(
                 "div",
-                { style: { display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12 } },
+                { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" } },
                 h("span", { style: { fontSize: 15, fontWeight: 500, fontVariantNumeric: "tabular-nums" } }, "已用 " + formatBytes(usedBytes)),
-                h("span", { style: { fontSize: 13.5, color: "var(--md-on-surface-variant)", fontVariantNumeric: "tabular-nums" } }, curMb > 0 ? ("上限 " + formatBytes(maxBytes)) : "不限容量")
+                h(
+                  "div",
+                  { className: "fss-actions", style: { gap: 10 } },
+                  h("span", { style: { fontSize: 13.5, color: "var(--md-on-surface-variant)", fontVariantNumeric: "tabular-nums" } }, curMb > 0 ? ("上限 " + formatBytes(maxBytes)) : "不限容量"),
+                  h(
+                    "button",
+                    {
+                      type: "button",
+                      className: "fss-btn sm" + (usageOpen ? " tonal" : ""),
+                      onClick: function () {
+                        var next = !usageOpen;
+                        setUsageOpen(next);
+                        if (next) loadStorageUsage();
+                      }
+                    },
+                    usageOpen ? "收起分布" : "空间分布"
+                  )
+                )
               ),
               maxBytes > 0
                 ? h("div", { className: "fss-meter" }, h("div", { className: fillCls, style: { width: pct + "%" } }))
                 : h("div", { style: { height: 14 } }),
+              usageOpen
+                ? h(
+                    "div",
+                    { className: "fss-usage-box" },
+                    h(
+                      "div",
+                      { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8 } },
+                      h(
+                        "div",
+                        { className: "fss-actions", style: { gap: 4 } },
+                        h("button", { type: "button", className: "fss-btn sm" + (usageMode === "dirs" ? " tonal" : ""), onClick: function () { setUsageMode("dirs"); } }, "按目录"),
+                        h("button", { type: "button", className: "fss-btn sm" + (usageMode === "files" ? " tonal" : ""), onClick: function () { setUsageMode("files"); } }, "按文件")
+                      ),
+                      h("span", { style: { fontSize: 12, color: "var(--md-on-surface-variant)" } }, usageData.loading ? "扫描中…" : ("共 " + (usageMode === "dirs" ? usageData.dirs.length : usageData.files.length) + " 项"))
+                    ),
+                    (function () {
+                      var list = usageMode === "dirs" ? usageData.dirs : usageData.files;
+                      var maxItem = list.length > 0 ? Math.max(1, Number(list[0].bytes || 1)) : 1;
+                      if (usageData.loading && list.length === 0) {
+                        return h("div", { className: "fss-empty", style: { padding: "16px 0" } }, "正在统计空间占用…");
+                      }
+                      if (list.length === 0) {
+                        return h("div", { className: "fss-empty", style: { padding: "16px 0" } }, "仓库为空");
+                      }
+                      return h(
+                        "div",
+                        { style: { maxHeight: 260, overflowY: "auto" } },
+                        list.slice(0, 20).map(function (it) {
+                          var key = usageMode === "dirs" ? it.dir : it.path;
+                          var label = usageMode === "dirs" ? it.dir.replace(/^[A-Za-z]:\\Users\\[^\\]+\\/i, "~\\") : it.name;
+                          var sub = usageMode === "dirs" ? (it.file_count + " 个文件") : it.dir.replace(/^[A-Za-z]:\\Users\\[^\\]+\\/i, "~\\");
+                          var barPct = Math.max(4, Math.round((Number(it.bytes || 0) / maxItem) * 100));
+                          return h(
+                            "div",
+                            { key: key, className: "fss-usage-row" },
+                            h(
+                              "div",
+                              { style: { flex: 1, minWidth: 0 } },
+                              h("div", { className: "fss-mono", style: { fontSize: 12.5, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: key }, label),
+                              h("div", { className: "fss-mono", style: { fontSize: 11.5, color: "var(--md-on-surface-variant)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: sub }, sub)
+                            ),
+                            h("div", { className: "fss-usage-bar" }, h("i", { style: { width: barPct + "%" } })),
+                            h("span", { className: "fss-mono", style: { fontSize: 12, minWidth: 70, textAlign: "right", fontVariantNumeric: "tabular-nums" } }, formatBytes(it.bytes)),
+                            h(
+                              "button",
+                              {
+                                type: "button",
+                                className: "fss-btn sm danger",
+                                onClick: function () {
+                                  var ep = usageMode === "dirs" ? "/api/folder/delete" : "/api/file/delete";
+                                  setPendingConfirm({
+                                    message: "确认清理 \"" + label + "\" 的全部快照记录？",
+                                    onConfirm: function () {
+                                      apiPost(ep, { path: key })
+                                        .then(function () {
+                                          flash("已清理 " + label, "ok");
+                                          loadStorageUsage();
+                                          loadStatus();
+                                          loadFiles();
+                                          loadTimeline();
+                                        })
+                                        .catch(function (err) { flash("清理失败: " + err.message, "err"); });
+                                    }
+                                  });
+                                }
+                              },
+                              "清理"
+                            )
+                          );
+                        })
+                      );
+                    })()
+                  )
+                : null,
               h(
                 "div",
                 { className: "fss-cfg-list" },
@@ -3181,16 +3346,29 @@ window.__ModuleLoader__.load({
                   repoEdit.editing
                     ? h(
                         "div",
-                        { className: "fss-actions", style: { flex: 1, minWidth: 280, gap: 10 } },
+                        { className: "fss-actions", style: { flex: 1, minWidth: 280, gap: 8 } },
                         h("span", { className: "fss-cfg-label" }, "快照仓库"),
                         h("input", {
                           type: "text",
                           className: "fss-input fss-mono",
-                          style: { flex: 1, minWidth: 240 },
+                          style: { flex: 1, minWidth: 200 },
                           placeholder: "D:\\fssentry\\repo",
                           value: repoEdit.value,
                           onChange: function (e) { setRepoEdit({ editing: true, value: e.target.value }); }
                         }),
+                        h(
+                          "button",
+                          {
+                            type: "button",
+                            className: "fss-btn sm outlined",
+                            onClick: function () {
+                              apiPost("/api/repo/pick", { initial_path: repoEdit.value })
+                                .then(function (r) { if (r && !r.cancelled && r.path) setRepoEdit({ editing: true, value: r.path }); })
+                                .catch(function (e) { flash(e.message, "err"); });
+                            }
+                          },
+                          "浏览"
+                        ),
                         h(
                           "button",
                           {
@@ -3205,6 +3383,7 @@ window.__ModuleLoader__.load({
                                   setSelectedFile("");
                                   loadStatus();
                                   loadFiles();
+                                  if (usageOpen) loadStorageUsage();
                                 })
                                 .catch(function (e) { flash("修改仓库路径失败: " + e.message, "err"); });
                             }
@@ -3217,8 +3396,20 @@ window.__ModuleLoader__.load({
                         h("div", { key: "lbl", className: "fss-cfg-label" }, "快照仓库"),
                         h(
                           "div",
-                          { key: "val", className: "fss-cfg-ctrl", style: { minWidth: 0, maxWidth: "70%" } },
+                          { key: "val", className: "fss-cfg-ctrl", style: { minWidth: 0, maxWidth: "74%" } },
                           h("span", { className: "fss-mono", style: { fontSize: 13.5, color: "var(--md-on-surface-variant)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: (status.data && status.data.repo_path) || "" }, (status.data && status.data.repo_path) || "—"),
+                          h(
+                            "button",
+                            {
+                              type: "button",
+                              className: "fss-btn sm",
+                              onClick: function () {
+                                apiPost("/api/repo/open", {})
+                                  .catch(function (e) { flash("打开目录失败: " + e.message, "err"); });
+                              }
+                            },
+                            "打开"
+                          ),
                           h(
                             "button",
                             {
@@ -3254,6 +3445,24 @@ window.__ModuleLoader__.load({
                       style: { width: 112, textAlign: "right" },
                       value: quotaEdit.max_repo_mb,
                       onChange: function (e) { updateQuotaField("max_repo_mb", e.target.value); }
+                    }),
+                    h("span", { className: "fss-cfg-unit" }, "MB")
+                  )
+                ),
+                h(
+                  "div",
+                  { className: "fss-cfg-row" },
+                  h("span", { className: "fss-cfg-label" }, "单文件体积上限"),
+                  h(
+                    "div",
+                    { className: "fss-cfg-ctrl" },
+                    h("input", {
+                      type: "number",
+                      min: "0",
+                      className: "fss-input fss-mono",
+                      style: { width: 112, textAlign: "right" },
+                      value: quotaEdit.max_file_mb,
+                      onChange: function (e) { updateQuotaField("max_file_mb", e.target.value); }
                     }),
                     h("span", { className: "fss-cfg-unit" }, "MB")
                   )
@@ -3344,6 +3553,7 @@ window.__ModuleLoader__.load({
                     onClick: function () {
                       apiPost("/api/config/quota", {
                         max_repo_mb: Math.max(0, Number.parseInt(quotaEdit.max_repo_mb, 10) || 0),
+                        max_file_mb: Math.max(0, Number.parseInt(quotaEdit.max_file_mb, 10) || 0),
                         max_age_days: Math.max(0, Number.parseInt(quotaEdit.max_age_days, 10) || 0),
                         max_versions: Math.max(0, Number.parseInt(quotaEdit.max_versions, 10) || 0),
                         rebase_keep: Math.max(1, Number.parseInt(quotaEdit.rebase_keep, 10) || 1)

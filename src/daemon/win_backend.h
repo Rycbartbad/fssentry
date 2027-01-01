@@ -39,6 +39,7 @@ public:
                          int rebaseKeep,
                          uint64_t maxRepoMb,
                          int maxAgeDays,
+                         uint64_t maxFileMb,
                          QuotaPruneResult& outPrune,
                          std::string& outErr) override;
     QuotaPruneResult PruneStorage() override;
@@ -93,7 +94,7 @@ public:
     /// @brief 供守护进程在自动静音触发时热更新黑名单并持久化到配置
     void ApplyAutoMutedPattern(const std::wstring& pattern);
 
-    using RetentionChangedFn = std::function<void(int maxVersions, int rebaseKeep)>;
+    using RetentionChangedFn = std::function<void(int maxVersions, int rebaseKeep, uint64_t maxFileBytes)>;
     void SetOnRetentionChanged(RetentionChangedFn cb);
 
     /// @brief 供快照创建后调用：失效体积缓存并按节流周期检查全局容量淘汰

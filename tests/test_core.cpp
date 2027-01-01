@@ -132,6 +132,7 @@ static void TestConfigParser() {
     TEST_CHECK(cfg.rebaseKeep == 5);
     TEST_CHECK(cfg.maxRepoMb == 1024);
     TEST_CHECK(cfg.maxAgeDays == 14);
+    TEST_CHECK(cfg.maxFileMb == 100);
     TEST_CHECK(cfg.processes.empty());
     TEST_CHECK(cfg.autoBlacklist.empty());
 
@@ -143,6 +144,7 @@ static void TestConfigParser() {
         "rebase_keep = 15\n"
         "max_repo_mb = 512\n"
         "max_age_days = 7\n"
+        "max_file_mb = 64\n"
         "\n"
         "[processes]\n"
         "; custom agent\n"
@@ -159,6 +161,7 @@ static void TestConfigParser() {
     TEST_CHECK(cfg.rebaseKeep == 15);
     TEST_CHECK(cfg.maxRepoMb == 512);
     TEST_CHECK(cfg.maxAgeDays == 7);
+    TEST_CHECK(cfg.maxFileMb == 64);
     TEST_CHECK(cfg.processes.size() == 2 && cfg.processes[0] == L"cursor.exe");
     TEST_CHECK(cfg.autoBlacklist.size() == 2 && cfg.autoBlacklist[1] == L"*\\node_modules\\*");
 

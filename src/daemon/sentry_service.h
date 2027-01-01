@@ -31,6 +31,7 @@ struct ServiceStatus {
     uint64_t repoSizeBytes = 0;
     uint64_t maxRepoMb = 1024;
     int maxAgeDays = 14;
+    uint64_t maxFileMb = 100;
 };
 
 struct QuotaPruneResult {
@@ -99,6 +100,7 @@ public:
                                  int /*rebaseKeep*/,
                                  uint64_t /*maxRepoMb*/,
                                  int /*maxAgeDays*/,
+                                 uint64_t /*maxFileMb*/,
                                  QuotaPruneResult& /*outPrune*/,
                                  std::string& /*outErr*/) { return false; }
     virtual QuotaPruneResult PruneStorage() { return {}; }

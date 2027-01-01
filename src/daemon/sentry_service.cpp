@@ -77,6 +77,7 @@ RpcResponse SentryService::HandleStatusGet(const RpcRequest& req)
         << ",\"rebase_keep\":" << st.rebaseKeep
         << ",\"max_repo_mb\":" << st.maxRepoMb
         << ",\"max_age_days\":" << st.maxAgeDays
+        << ",\"max_file_mb\":" << st.maxFileMb
         << ",\"memory_bytes\":" << st.memoryBytes
         << ",\"repo_size_bytes\":" << st.repoSizeBytes
         << ",\"monitored_pids\":[";
@@ -142,14 +143,15 @@ RpcResponse SentryService::HandleConfigSetQuota(const RpcRequest& req)
     int rk = req.GetInt("rebase_keep", st.rebaseKeep);
     int mb = req.GetInt("max_repo_mb", static_cast<int>(st.maxRepoMb));
     int days = req.GetInt("max_age_days", st.maxAgeDays);
-    if (mv < 0 || rk < 1 || mb < 0 || days < 0) {
+    int mf = req.GetInt("max_file_mb", static_cast<int>(st.maxFileMb));
+    if (mv < 0 || rk < 1 || mb < 0 || days < 0 || mf < 0) {
         return RpcResponse::Error(req.id, -32602, "Invalid quota parameters");
     }
     QuotaPruneResult prune;
     std::string err;
     if (!backend_.SetStorageQuota(static_cast<int>(mv), static_cast<int>(rk),
                                   static_cast<uint64_t>(mb), static_cast<int>(days),
-                                  prune, err)) {
+                                  static_cast<uint64_t>(mf), prune, err)) {
         return RpcResponse::Error(req.id, -32005, err.empty() ? "Failed to update storage quota" : err);
     }
     auto next = backend_.GetStatus();
@@ -159,6 +161,7 @@ RpcResponse SentryService::HandleConfigSetQuota(const RpcRequest& req)
         << ",\"rebase_keep\":" << next.rebaseKeep
         << ",\"max_repo_mb\":" << next.maxRepoMb
         << ",\"max_age_days\":" << next.maxAgeDays
+        << ",\"max_file_mb\":" << next.maxFileMb
         << ",\"expired_deleted\":" << prune.expiredFilesDeleted
         << ",\"rebased_files\":" << prune.rebasedFiles
         << ",\"evicted_deleted\":" << prune.evictedFilesDeleted
@@ -445,9 +448,8 @@ RpcResponse SentryService::HandleSnapshotCapture(const RpcRequest& req)
     if (maxFilesInt <= 0) maxFilesInt = 200;
     if (maxFilesInt > 2000) maxFilesInt = 2000;
 
-    int maxBytesInt = req.GetInt("max_file_bytes", 50 * 1024 * 1024);
-    if (maxBytesInt <= 0) maxBytesInt = 50 * 1024 * 1024;
-    if (maxBytesInt > 200 * 1024 * 1024) maxBytesInt = 200 * 1024 * 1024;
+    int maxBytesInt = req.GetInt("max_file_bytes", 0);
+    if (maxBytesInt < 0) maxBytesInt = 0;
 
     CaptureResult res = backend_.CaptureSnapshot(
         path,

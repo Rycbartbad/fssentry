@@ -274,12 +274,13 @@ export class FssentryPipeClient {
     });
   }
 
-  setStorageQuota({ max_versions, rebase_keep, max_repo_mb, max_age_days } = {}) {
+  setStorageQuota({ max_versions, rebase_keep, max_repo_mb, max_age_days, max_file_mb } = {}) {
     const params = {};
     if (max_versions !== undefined) params.max_versions = Number(max_versions);
     if (rebase_keep !== undefined) params.rebase_keep = Number(rebase_keep);
     if (max_repo_mb !== undefined) params.max_repo_mb = Number(max_repo_mb);
     if (max_age_days !== undefined) params.max_age_days = Number(max_age_days);
+    if (max_file_mb !== undefined) params.max_file_mb = Number(max_file_mb);
     return this.call('config.set_quota', params);
   }
 

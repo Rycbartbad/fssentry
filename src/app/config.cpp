@@ -86,6 +86,7 @@ AppConfig LoadDefaultConfig()
     cfg.rebaseKeep  = 5;
     cfg.maxRepoMb   = 1024;
     cfg.maxAgeDays  = 14;
+    cfg.maxFileMb   = 100;
     cfg.pipeName    = L"\\\\.\\pipe\\fssentry";
     cfg.runtimeFile = L"%ProgramData%\\fssentry\\runtime.json";
     cfg.noise       = NoiseConfig{};
@@ -146,6 +147,11 @@ bool ParseConfigText(const std::string& utf8Text, AppConfig& out)
                 try {
                     int v = std::stoi(val);
                     if (v >= 0) out.maxAgeDays = v;
+                } catch (...) {}
+            } else if (key == "max_file_mb") {
+                try {
+                    long long v = std::stoll(val);
+                    if (v >= 0) out.maxFileMb = static_cast<uint64_t>(v);
                 } catch (...) {}
             }
         } else if (section == "daemon") {
@@ -214,7 +220,8 @@ std::string SerializeConfigText(const AppConfig& cfg)
         << "max_versions = " << cfg.maxVersions << "\n"
         << "rebase_keep = " << cfg.rebaseKeep << "\n"
         << "max_repo_mb = " << cfg.maxRepoMb << "\n"
-        << "max_age_days = " << cfg.maxAgeDays << "\n\n";
+        << "max_age_days = " << cfg.maxAgeDays << "\n"
+        << "max_file_mb = " << cfg.maxFileMb << "\n\n";
 
     oss << "[daemon]\n"
         << "pipe_name = " << ToUtf8(cfg.pipeName) << "\n"

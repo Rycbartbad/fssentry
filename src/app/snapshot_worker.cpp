@@ -13,11 +13,13 @@ namespace fssentry {
 SnapshotWorker::SnapshotWorker(SnapshotStore& store,
                                VersionTracker& verTracker,
                                int maxVersions,
-                               int rebaseKeep)
+                               int rebaseKeep,
+                               uint64_t maxFileBytes)
     : store_(store)
     , verTracker_(verTracker)
     , maxVersions_(maxVersions)
     , rebaseKeep_(rebaseKeep)
+    , maxFileBytes_(maxFileBytes)
 {
 }
 
@@ -38,10 +40,11 @@ void SnapshotWorker::SetOnContentInspect(ContentInspectFn cb)
     onContentInspect_ = std::move(cb);
 }
 
-void SnapshotWorker::SetRetention(int maxVersions, int rebaseKeep)
+void SnapshotWorker::SetRetention(int maxVersions, int rebaseKeep, uint64_t maxFileBytes)
 {
     maxVersions_.store(maxVersions >= 0 ? maxVersions : 0);
     rebaseKeep_.store(rebaseKeep >= 1 ? rebaseKeep : 1);
+    maxFileBytes_.store(maxFileBytes);
 }
 
 void SnapshotWorker::Start()
@@ -97,9 +100,18 @@ void SnapshotWorker::WorkerLoop()
 
 void SnapshotWorker::ProcessTask(const Task& task)
 {
-    DWORD attr = GetFileAttributesW(task.path.c_str());
-    if (attr == INVALID_FILE_ATTRIBUTES || (attr & FILE_ATTRIBUTE_DIRECTORY)) {
+    WIN32_FILE_ATTRIBUTE_DATA fad = {};
+    if (!GetFileAttributesExW(task.path.c_str(), GetFileExInfoStandard, &fad) ||
+        (fad.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
         return;
+    }
+
+    uint64_t maxBytes = maxFileBytes_.load();
+    if (maxBytes > 0) {
+        uint64_t fileSize = (static_cast<uint64_t>(fad.nFileSizeHigh) << 32) | fad.nFileSizeLow;
+        if (fileSize > maxBytes) {
+            return;
+        }
     }
 
     std::string hash = ComputeFileHash(task.path);

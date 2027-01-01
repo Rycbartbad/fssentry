@@ -23,6 +23,7 @@ struct AppConfig {
     int rebaseKeep  = 5;
     uint64_t maxRepoMb = 1024;      // 0 = 不限制；默认 1024 MB（超出后自动淘汰至 80%）
     int maxAgeDays     = 14;        // 0 = 不限制；默认 14 天过期淘汰
+    uint64_t maxFileMb = 100;       // 0 = 不限制；默认单文件 100 MB（超限跳过快照）
 
     std::wstring pipeName    = L"\\\\.\\pipe\\fssentry";
     std::wstring runtimeFile = L"%ProgramData%\\fssentry\\runtime.json";

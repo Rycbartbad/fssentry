@@ -233,11 +233,12 @@ static int RunDaemonCore(const DaemonOptions& opts, std::atomic<bool>& runningFl
     }
 
     EventBus eventBus;
-    SnapshotWorker worker(store, verTracker, cfg.maxVersions, cfg.rebaseKeep);
+    SnapshotWorker worker(store, verTracker, cfg.maxVersions, cfg.rebaseKeep,
+                          cfg.maxFileMb * 1024ULL * 1024ULL);
 
     WinSentryBackend backend(store, verTracker, tracker, noiseDetector, rawCfg, configPath);
-    backend.SetOnRetentionChanged([&](int mv, int rk) {
-        worker.SetRetention(mv, rk);
+    backend.SetOnRetentionChanged([&](int mv, int rk, uint64_t mfb) {
+        worker.SetRetention(mv, rk, mfb);
     });
     backend.PruneStorage();
     SentryService service(backend, eventBus);

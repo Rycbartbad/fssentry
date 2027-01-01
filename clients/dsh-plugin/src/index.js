@@ -42,7 +42,7 @@ export const defaultConfig = {
   enablePreCapture: true,
   preCaptureTimeoutMs: 3000,
   preCaptureMaxFiles: 200,
-  preCaptureMaxFileBytes: 200 * 1024 * 1024,
+  preCaptureMaxFileBytes: 0,
   subscribeEvents: true,
   autoReconnect: true,
   reconnectDelayMs: 3000,
