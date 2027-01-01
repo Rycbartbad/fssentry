@@ -47,6 +47,7 @@ ServiceStatus WinSentryBackend::GetStatus()
         st.maxRepoMb   = config_.maxRepoMb;
         st.maxAgeDays  = config_.maxAgeDays;
         st.maxFileMb   = config_.maxFileMb;
+        st.ignoreGitRepos = config_.ignoreGitRepos;
     }
     st.trackedFiles = store_.ListTrackedPaths().size();
     st.monitoredProcesses = ListMonitoredProcesses();
@@ -119,6 +120,7 @@ bool WinSentryBackend::ReloadConfig(const std::string& configPath, size_t& outPr
 
     procTracker_.LoadWhitelist(expanded.processes);
     procTracker_.LoadBlacklist(BuildEffectiveBlacklist(expanded));
+    procTracker_.SetIgnoreGitRepos(expanded.ignoreGitRepos);
     procTracker_.DiscoverRunningProcesses();
     noiseDetector_.SetConfig(expanded.noise);
     noiseDetector_.SetAllowlist(expanded.noiseAllowlist);
@@ -166,6 +168,7 @@ bool WinSentryBackend::SetStorageQuota(int maxVersions,
                                        uint64_t maxRepoMb,
                                        int maxAgeDays,
                                        uint64_t maxFileMb,
+                                       bool ignoreGitRepos,
                                        QuotaPruneResult& outPrune,
                                        std::string& outErr)
 {
@@ -185,11 +188,13 @@ bool WinSentryBackend::SetStorageQuota(int maxVersions,
         config_.maxRepoMb   = maxRepoMb;
         config_.maxAgeDays  = maxAgeDays;
         config_.maxFileMb   = maxFileMb;
+        config_.ignoreGitRepos = ignoreGitRepos;
         retCb = onRetentionChanged_;
         if (!defaultConfigPath_.empty()) {
             SaveConfigToFile(defaultConfigPath_, config_);
         }
     }
+    procTracker_.SetIgnoreGitRepos(ignoreGitRepos);
     if (retCb) retCb(maxVersions, rebaseKeep, maxFileMb * 1024ULL * 1024ULL);
     outPrune = EnforceStorageQuota(true);
     return true;

@@ -40,6 +40,7 @@ public:
                          uint64_t maxRepoMb,
                          int maxAgeDays,
                          uint64_t maxFileMb,
+                         bool ignoreGitRepos,
                          QuotaPruneResult& outPrune,
                          std::string& outErr) override;
     QuotaPruneResult PruneStorage() override;

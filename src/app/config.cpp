@@ -87,6 +87,7 @@ AppConfig LoadDefaultConfig()
     cfg.maxRepoMb   = 1024;
     cfg.maxAgeDays  = 14;
     cfg.maxFileMb   = 100;
+    cfg.ignoreGitRepos = false;
     cfg.pipeName    = L"\\\\.\\pipe\\fssentry";
     cfg.runtimeFile = L"%ProgramData%\\fssentry\\runtime.json";
     cfg.noise       = NoiseConfig{};
@@ -153,6 +154,9 @@ bool ParseConfigText(const std::string& utf8Text, AppConfig& out)
                     long long v = std::stoll(val);
                     if (v >= 0) out.maxFileMb = static_cast<uint64_t>(v);
                 } catch (...) {}
+            } else if (key == "ignore_git_repos") {
+                std::string lv = ToLowerAscii(val);
+                out.ignoreGitRepos = (lv == "true" || lv == "1" || lv == "yes" || lv == "on");
             }
         } else if (section == "daemon") {
             auto eq = trimmed.find('=');
@@ -221,7 +225,8 @@ std::string SerializeConfigText(const AppConfig& cfg)
         << "rebase_keep = " << cfg.rebaseKeep << "\n"
         << "max_repo_mb = " << cfg.maxRepoMb << "\n"
         << "max_age_days = " << cfg.maxAgeDays << "\n"
-        << "max_file_mb = " << cfg.maxFileMb << "\n\n";
+        << "max_file_mb = " << cfg.maxFileMb << "\n"
+        << "ignore_git_repos = " << (cfg.ignoreGitRepos ? "true" : "false") << "\n\n";
 
     oss << "[daemon]\n"
         << "pipe_name = " << ToUtf8(cfg.pipeName) << "\n"

@@ -2,7 +2,9 @@
 /// @brief 进程白名单、动态 PID 注册与子进程树追踪管理（线程安全 PID 过滤）
 #pragma once
 
+#include <atomic>
 #include <cstdint>
+#include <mutex>
 #include <set>
 #include <string>
 #include <unordered_map>
@@ -23,6 +25,8 @@ class ProcessTracker {
 public:
     void LoadWhitelist(const std::vector<std::wstring>& names);
     void LoadBlacklist(const std::vector<std::wstring>& patterns);
+    void SetIgnoreGitRepos(bool ignore);
+    bool IgnoreGitRepos() const;
 
     /// @brief 扫描当前运行进程，匹配白名单及动态根 PID 并递归展开其全部子孙进程，同时清理已退出 PID
     /// @param outRemovedPids 可选输出：本次被清理的已退出 PID 集合
@@ -61,6 +65,12 @@ private:
     std::set<DWORD> noInheritPids_;
     // 记录每个受监控子孙进程所属的顶层根 PID（中间父进程退出时仍可归入原父程序树）
     std::unordered_map<DWORD, DWORD> rootOwnerMap_;
+
+    std::atomic<bool> ignoreGitRepos_{false};
+    mutable std::mutex gitCacheMutex_;
+    mutable std::unordered_map<std::wstring, std::pair<bool, ULONGLONG>> gitDirCache_;
+
+    bool IsInsideGitRepo(const std::wstring& filePath) const;
 };
 
 } // namespace fssentry

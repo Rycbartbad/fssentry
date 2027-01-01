@@ -38,6 +38,7 @@ public:
         st.maxRepoMb = maxRepoMb_;
         st.maxAgeDays = maxAgeDays_;
         st.maxFileMb = maxFileMb_;
+        st.ignoreGitRepos = ignoreGitRepos_;
         return st;
     }
 
@@ -46,6 +47,7 @@ public:
                          uint64_t maxRepoMb,
                          int maxAgeDays,
                          uint64_t maxFileMb,
+                         bool ignoreGitRepos,
                          QuotaPruneResult& outPrune,
                          std::string&) override {
         maxVersions_ = maxVersions;
@@ -53,6 +55,7 @@ public:
         maxRepoMb_ = maxRepoMb;
         maxAgeDays_ = maxAgeDays;
         maxFileMb_ = maxFileMb;
+        ignoreGitRepos_ = ignoreGitRepos;
         outPrune = {1, 2, 0, 2048, 1024};
         return true;
     }
@@ -226,6 +229,7 @@ private:
     uint64_t maxRepoMb_ = 1024;
     int maxAgeDays_ = 14;
     uint64_t maxFileMb_ = 100;
+    bool ignoreGitRepos_ = false;
 };
 
 } // anonymous namespace
@@ -434,12 +438,13 @@ static void TestRpcAndSentryService() {
 
     // 11. config.set_quota & storage.prune
     std::string setQuotaResp = dispatcher.DispatchRaw(
-        R"({"jsonrpc":"2.0","id":"14","token":"secret-token-123","method":"config.set_quota","params":{"max_versions":15,"rebase_keep":4,"max_repo_mb":512,"max_age_days":7,"max_file_mb":80}})"
+        R"({"jsonrpc":"2.0","id":"14","token":"secret-token-123","method":"config.set_quota","params":{"max_versions":15,"rebase_keep":4,"max_repo_mb":512,"max_age_days":7,"max_file_mb":80,"ignore_git_repos":true}})"
     );
     TEST_CHECK(setQuotaResp.find("\"ok\":true") != std::string::npos);
     TEST_CHECK(setQuotaResp.find("\"max_repo_mb\":512") != std::string::npos);
     TEST_CHECK(setQuotaResp.find("\"max_versions\":15") != std::string::npos);
     TEST_CHECK(setQuotaResp.find("\"max_file_mb\":80") != std::string::npos);
+    TEST_CHECK(setQuotaResp.find("\"ignore_git_repos\":true") != std::string::npos);
 
     std::string pruneResp = dispatcher.DispatchRaw(
         R"({"jsonrpc":"2.0","id":"15","token":"secret-token-123","method":"storage.prune","params":{}})"

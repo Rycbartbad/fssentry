@@ -341,6 +341,37 @@ static void TestDeletePrunesEmptyDirectories() {
     std::cout << "[PASS] DeleteTrackedFile & PruneEmptyDirectories\n";
 }
 
+static void TestIgnoreGitReposSwitch() {
+    fs::path tmpRoot = fs::temp_directory_path() / ("fssentry_git_ignore_" + std::to_string(GetCurrentProcessId()));
+    std::error_code ec;
+    fs::remove_all(tmpRoot, ec);
+    fs::create_directories(tmpRoot / "git_proj" / ".git");
+    fs::create_directories(tmpRoot / "git_proj" / "src" / "sub");
+    fs::create_directories(tmpRoot / "plain_dir");
+
+    fs::path gitFile = tmpRoot / "git_proj" / "src" / "sub" / "app.cpp";
+    fs::path plainFile = tmpRoot / "plain_dir" / "notes.md";
+    { std::ofstream(gitFile) << "int main(){}"; }
+    { std::ofstream(plainFile) << "hello"; }
+
+    ProcessTracker pt;
+    TEST_CHECK(!pt.IgnoreGitRepos());
+    TEST_CHECK(!pt.IsPathBlacklisted(gitFile.wstring()));
+    TEST_CHECK(!pt.IsPathBlacklisted(plainFile.wstring()));
+
+    pt.SetIgnoreGitRepos(true);
+    TEST_CHECK(pt.IgnoreGitRepos());
+    TEST_CHECK(pt.IsPathBlacklisted(gitFile.wstring()));
+    TEST_CHECK(pt.IsPathBlacklisted((tmpRoot / "git_proj" / "src\\*").wstring()));
+    TEST_CHECK(!pt.IsPathBlacklisted(plainFile.wstring()));
+
+    pt.SetIgnoreGitRepos(false);
+    TEST_CHECK(!pt.IsPathBlacklisted(gitFile.wstring()));
+
+    fs::remove_all(tmpRoot, ec);
+    std::cout << "[PASS] ProcessTracker IgnoreGitRepos Switch\n";
+}
+
 int main() {
     TestSnapshotStoreRebaseAndTempFiltering();
     TestSnapshotWorkerCallbacks();
@@ -348,6 +379,7 @@ int main() {
     TestWindowsServiceCommandLineBuilder();
     TestNamedPipeServerStopAndRpc();
     TestDeletePrunesEmptyDirectories();
+    TestIgnoreGitReposSwitch();
     std::cout << "ALL WINDOWS INTEGRATION TESTS PASSED!\n";
     return 0;
 }

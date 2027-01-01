@@ -207,6 +207,7 @@ static int RunDaemonCore(const DaemonOptions& opts, std::atomic<bool>& runningFl
     ProcessTracker tracker;
     tracker.LoadWhitelist(cfg.processes);
     tracker.LoadBlacklist(BuildEffectiveBlacklist(cfg));
+    tracker.SetIgnoreGitRepos(cfg.ignoreGitRepos);
     tracker.DiscoverRunningProcesses();
 
     NoiseDetector noiseDetector(cfg.noise);

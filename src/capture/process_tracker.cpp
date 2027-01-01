@@ -53,11 +53,89 @@ void ProcessTracker::LoadBlacklist(const std::vector<std::wstring>& patterns)
     blacklist_ = std::move(normalized);
 }
 
+void ProcessTracker::SetIgnoreGitRepos(bool ignore)
+{
+    ignoreGitRepos_.store(ignore);
+    std::lock_guard<std::mutex> lk(gitCacheMutex_);
+    gitDirCache_.clear();
+}
+
+bool ProcessTracker::IgnoreGitRepos() const
+{
+    return ignoreGitRepos_.load();
+}
+
+bool ProcessTracker::IsInsideGitRepo(const std::wstring& filePath) const
+{
+    if (filePath.empty()) return false;
+    std::wstring clean = filePath;
+    for (auto& ch : clean) {
+        if (ch == L'/') ch = L'\\';
+    }
+    if (clean.size() >= 2 && clean.compare(clean.size() - 2, 2, L"\\*") == 0) {
+        clean.erase(clean.size() - 2);
+    }
+    while (clean.size() > 3 && clean.back() == L'\\') {
+        clean.pop_back();
+    }
+
+    // 取父目录作为缓存键（若本身已是目录也覆盖其自身与祖先）
+    std::wstring dir = clean;
+    DWORD selfAttr = GetFileAttributesW(clean.c_str());
+    if (selfAttr == INVALID_FILE_ATTRIBUTES || !(selfAttr & FILE_ATTRIBUTE_DIRECTORY)) {
+        auto slash = clean.find_last_of(L'\\');
+        if (slash == std::wstring::npos || slash < 2) return false;
+        dir = clean.substr(0, slash);
+    }
+
+    std::wstring dirKey = NormalizePathKey(dir);
+    ULONGLONG now = GetTickCount64();
+    {
+        std::lock_guard<std::mutex> lk(gitCacheMutex_);
+        auto it = gitDirCache_.find(dirKey);
+        if (it != gitDirCache_.end() && (now - it->second.second) < 15000ULL) {
+            return it->second.first;
+        }
+    }
+
+    bool inGit = false;
+    std::wstring cur = dir;
+    while (cur.size() >= 2) {
+        std::wstring probe = (cur.back() == L'\\') ? (cur + L".git") : (cur + L"\\.git");
+        if (GetFileAttributesW(probe.c_str()) != INVALID_FILE_ATTRIBUTES) {
+            inGit = true;
+            break;
+        }
+        if (cur.size() <= 3 && cur[1] == L':') break;
+        auto slash = cur.find_last_of(L'\\');
+        if (slash == std::wstring::npos || slash < 2) break;
+        if (slash == 2 && cur[1] == L':') {
+            cur = cur.substr(0, 3);
+        } else {
+            cur = cur.substr(0, slash);
+        }
+    }
+
+    {
+        std::lock_guard<std::mutex> lk(gitCacheMutex_);
+        if (gitDirCache_.size() > 2048) {
+            gitDirCache_.clear();
+        }
+        gitDirCache_[dirKey] = {inGit, now};
+    }
+    return inGit;
+}
+
 bool ProcessTracker::IsPathBlacklisted(const std::wstring& filePath) const
 {
-    SrwSharedGuard guard(lock_);
-    for (const auto& bp : blacklist_) {
-        if (MatchWildcard(bp, filePath)) return true;
+    {
+        SrwSharedGuard guard(lock_);
+        for (const auto& bp : blacklist_) {
+            if (MatchWildcard(bp, filePath)) return true;
+        }
+    }
+    if (ignoreGitRepos_.load()) {
+        return IsInsideGitRepo(filePath);
     }
     return false;
 }

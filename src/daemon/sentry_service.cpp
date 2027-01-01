@@ -78,6 +78,7 @@ RpcResponse SentryService::HandleStatusGet(const RpcRequest& req)
         << ",\"max_repo_mb\":" << st.maxRepoMb
         << ",\"max_age_days\":" << st.maxAgeDays
         << ",\"max_file_mb\":" << st.maxFileMb
+        << ",\"ignore_git_repos\":" << (st.ignoreGitRepos ? "true" : "false")
         << ",\"memory_bytes\":" << st.memoryBytes
         << ",\"repo_size_bytes\":" << st.repoSizeBytes
         << ",\"monitored_pids\":[";
@@ -144,6 +145,11 @@ RpcResponse SentryService::HandleConfigSetQuota(const RpcRequest& req)
     int mb = req.GetInt("max_repo_mb", static_cast<int>(st.maxRepoMb));
     int days = req.GetInt("max_age_days", st.maxAgeDays);
     int mf = req.GetInt("max_file_mb", static_cast<int>(st.maxFileMb));
+    bool ignoreGit = st.ignoreGitRepos;
+    if (req.HasParam("ignore_git_repos")) {
+        std::string v = req.GetString("ignore_git_repos");
+        ignoreGit = (v == "true" || v == "1");
+    }
     if (mv < 0 || rk < 1 || mb < 0 || days < 0 || mf < 0) {
         return RpcResponse::Error(req.id, -32602, "Invalid quota parameters");
     }
@@ -151,7 +157,7 @@ RpcResponse SentryService::HandleConfigSetQuota(const RpcRequest& req)
     std::string err;
     if (!backend_.SetStorageQuota(static_cast<int>(mv), static_cast<int>(rk),
                                   static_cast<uint64_t>(mb), static_cast<int>(days),
-                                  static_cast<uint64_t>(mf), prune, err)) {
+                                  static_cast<uint64_t>(mf), ignoreGit, prune, err)) {
         return RpcResponse::Error(req.id, -32005, err.empty() ? "Failed to update storage quota" : err);
     }
     auto next = backend_.GetStatus();
@@ -162,6 +168,7 @@ RpcResponse SentryService::HandleConfigSetQuota(const RpcRequest& req)
         << ",\"max_repo_mb\":" << next.maxRepoMb
         << ",\"max_age_days\":" << next.maxAgeDays
         << ",\"max_file_mb\":" << next.maxFileMb
+        << ",\"ignore_git_repos\":" << (next.ignoreGitRepos ? "true" : "false")
         << ",\"expired_deleted\":" << prune.expiredFilesDeleted
         << ",\"rebased_files\":" << prune.rebasedFiles
         << ",\"evicted_deleted\":" << prune.evictedFilesDeleted

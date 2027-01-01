@@ -240,7 +240,16 @@ window.__ModuleLoader__.load({
       ".fss-usage-bar>i{display:block;height:100%;border-radius:999px;background:var(--md-primary);}",
       ".fss-cfg-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:12px 0;border-top:1px solid var(--md-hairline);border-bottom:1px solid var(--md-hairline);}",
       ".fss-cfg-kpi-v{font-size:18px;font-weight:500;font-variant-numeric:tabular-nums;color:var(--md-on-surface);line-height:1.25;}",
-      ".fss-cfg-kpi-l{font-size:12px;color:var(--md-on-surface-variant);margin-top:3px;}"
+      ".fss-cfg-kpi-l{font-size:12px;color:var(--md-on-surface-variant);margin-top:3px;}",
+      ".fss-switch{position:relative;width:40px;height:22px;border-radius:999px;border:none;padding:0;background:var(--md-outline-variant);cursor:pointer;flex-shrink:0;transition:background .16s var(--md-ease);}",
+      ".fss-switch::after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:var(--md-surface);box-shadow:0 1px 2px rgba(0,0,0,.18);transition:transform .16s var(--md-ease);}",
+      ".fss-switch.on{background:var(--md-primary);}",
+      ".fss-switch.on::after{transform:translateX(18px);}",
+      ".fss-cfg-nav{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 14px;border-radius:10px;margin-bottom:8px;cursor:pointer;font-size:14.5px;font-weight:500;color:var(--md-on-surface);transition:background .12s,color .12s;}",
+      ".fss-cfg-nav:hover{background:var(--md-surface-container);}",
+      ".fss-cfg-nav.active{background:var(--md-secondary-container);color:var(--md-on-secondary-container);font-weight:600;}",
+      ".fss-cfg-nav-num{font-size:13px;color:var(--md-on-surface-variant);font-variant-numeric:tabular-nums;}",
+      ".fss-cfg-nav.active .fss-cfg-nav-num{color:var(--md-on-secondary-container);opacity:.85;}"
     ].join("\n");
 
     function ensureNativeStyles() {
@@ -3575,9 +3584,30 @@ window.__ModuleLoader__.load({
             )
           );
 
+          var ignoreGitOn = Boolean(status.data && status.data.ignore_git_repos);
           var rulesSettingsStage = h(
             "div",
             { className: "fss-stage" },
+            h(
+              "div",
+              { className: "fss-file-bar", style: { paddingTop: 12, paddingBottom: 12 } },
+              h("span", { style: { fontSize: 14, fontWeight: 500, color: "var(--md-on-surface)" } }, "忽略 Git 仓库"),
+              h("button", {
+                type: "button",
+                role: "switch",
+                "aria-checked": ignoreGitOn ? "true" : "false",
+                className: "fss-switch" + (ignoreGitOn ? " on" : ""),
+                onClick: function () {
+                  var nextVal = !ignoreGitOn;
+                  apiPost("/api/config/quota", { ignore_git_repos: nextVal })
+                    .then(function () {
+                      flash(nextVal ? "已开启忽略 Git 仓库" : "已关闭忽略 Git 仓库", "ok");
+                      loadStatus();
+                    })
+                    .catch(function (err) { flash("保存失败: " + err.message, "err"); });
+                }
+              })
+            ),
             h(
               "div",
               { className: "fss-file-bar" },
@@ -3683,26 +3713,26 @@ window.__ModuleLoader__.load({
             { className: "fss-body" },
             h(
               "div",
-              { className: "fss-rail", style: { width: 220 } },
+              { className: "fss-rail", style: { width: 224 } },
               h(
                 "div",
-                { className: "fss-rail-scroll", style: { paddingTop: 14 } },
+                { className: "fss-rail-scroll", style: { padding: "14px 12px" } },
                 h(
                   "div",
                   {
-                    className: "fss-row" + (settingsTab === "storage" ? " active" : ""),
+                    className: "fss-cfg-nav" + (settingsTab === "storage" ? " active" : ""),
                     onClick: function () { setSettingsTab("storage"); loadStatus(); }
                   },
-                  h("span", { className: "fss-row-title" }, "存储与淘汰")
+                  h("span", null, "存储与淘汰")
                 ),
                 h(
                   "div",
                   {
-                    className: "fss-row" + (settingsTab === "rules" ? " active" : ""),
+                    className: "fss-cfg-nav" + (settingsTab === "rules" ? " active" : ""),
                     onClick: function () { setSettingsTab("rules"); loadBlacklist(); }
                   },
-                  h("span", { className: "fss-row-title" }, "过滤规则"),
-                  h("span", { className: "fss-row-meta" }, String(blacklistPatterns.length))
+                  h("span", null, "过滤规则"),
+                  h("span", { className: "fss-cfg-nav-num" }, String(blacklistPatterns.length))
                 )
               )
             ),
