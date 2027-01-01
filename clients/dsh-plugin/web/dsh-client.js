@@ -84,8 +84,13 @@ window.__ModuleLoader__.load({
       /* Quiet Inputs */
       ".fss-search-wrap{position:relative;display:flex;align-items:center;}",
       ".fss-search-ico{position:absolute;left:10px;color:var(--md-on-surface-variant);pointer-events:none;display:inline-flex;}",
-      ".fss-search{width:100%;height:34px;border-radius:8px;border:1px solid transparent;background:var(--md-surface-container);color:var(--md-on-surface);padding:0 10px 0 32px;font:inherit;font-size:12.5px;outline:none;transition:background .14s,border-color .14s;}",
+      ".fss-search{width:100%;height:34px;border-radius:8px;border:1px solid transparent;background:var(--md-surface-container);color:var(--md-on-surface);padding:0 36px 0 32px;font:inherit;font-size:12.5px;outline:none;transition:background .14s,border-color .14s;}",
       ".fss-search:focus{background:var(--md-surface);border-color:var(--md-primary);}",
+      ".fss-search.invalid{border-color:var(--md-red);}",
+      ".fss-re-btn{position:absolute;right:5px;top:50%;transform:translateY(-50%);height:22px;min-width:24px;padding:0 5px;border:none;border-radius:6px;background:transparent;color:var(--md-on-surface-variant);font-family:'Cascadia Code',ui-monospace,Consolas,monospace;font-size:11px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;transition:background .12s,color .12s;}",
+      ".fss-re-btn:hover{background:var(--md-surface-high);color:var(--md-on-surface);}",
+      ".fss-re-btn.active{background:var(--md-secondary-container);color:var(--md-on-secondary-container);}",
+      ".fss-re-btn.invalid{background:var(--md-red-bg);color:var(--md-red);}",
       ".fss-input,.fss-select{height:30px;border-radius:8px;background:var(--md-surface-container);color:var(--md-on-surface);border:1px solid transparent;padding:0 10px;font:inherit;font-size:12px;outline:none;}",
       ".fss-input:focus,.fss-select:focus{border-color:var(--md-primary);background:var(--md-surface);}",
 
@@ -278,6 +283,36 @@ window.__ModuleLoader__.load({
       if (n < 1024) return n + " B";
       if (n < 1048576) return (n / 1024).toFixed(1) + " KB";
       return (n / 1048576).toFixed(2) + " MB";
+    }
+
+    function createTextMatcher(rawQuery, useRegex) {
+      var q = String(rawQuery || "").trim();
+      if (!q) return { active: false, invalid: false, error: "", test: function () { return true; } };
+      if (useRegex) {
+        try {
+          var re = new RegExp(q, "i");
+          return {
+            active: true,
+            invalid: false,
+            error: "",
+            test: function (text) { return re.test(String(text || "")); }
+          };
+        } catch (err) {
+          return {
+            active: true,
+            invalid: true,
+            error: (err && err.message) || "无效正则",
+            test: function () { return false; }
+          };
+        }
+      }
+      var low = q.toLowerCase();
+      return {
+        active: true,
+        invalid: false,
+        error: "",
+        test: function (text) { return String(text || "").toLowerCase().indexOf(low) >= 0; }
+      };
     }
 
     function toMs(ts) {
@@ -814,6 +849,8 @@ window.__ModuleLoader__.load({
 
         var filterSt = React.useState("");
         var fileFilter = filterSt[0], setFileFilter = filterSt[1];
+        var fileReSt = React.useState(false);
+        var fileRegex = fileReSt[0], setFileRegex = fileReSt[1];
 
         var railWidthSt = React.useState(function () {
           try {
@@ -897,6 +934,8 @@ window.__ModuleLoader__.load({
         var settingsTab = settingsTabSt[0], setSettingsTab = settingsTabSt[1];
         var ruleSearchSt = React.useState("");
         var ruleSearch = ruleSearchSt[0], setRuleSearch = ruleSearchSt[1];
+        var ruleReSt = React.useState(false);
+        var ruleRegex = ruleReSt[0], setRuleRegex = ruleReSt[1];
         var editRuleSt = React.useState({ orig: "", value: "" });
         var editingRule = editRuleSt[0], setEditingRule = editRuleSt[1];
         var quotaEditSt = React.useState({ dirty: false, max_repo_mb: "1024", max_file_mb: "100", max_age_days: "14", max_versions: "20", rebase_keep: "5" });
@@ -978,6 +1017,8 @@ window.__ModuleLoader__.load({
         var noiseSelectedGroup = noiseSelGrpSt[0], setNoiseSelectedGroup = noiseSelGrpSt[1];
         var noiseSearchSt = React.useState("");
         var noiseSearch = noiseSearchSt[0], setNoiseSearch = noiseSearchSt[1];
+        var noiseReSt = React.useState(false);
+        var noiseRegex = noiseReSt[0], setNoiseRegex = noiseReSt[1];
         var expNoiseSt = React.useState("");
         var expandedNoiseId = expNoiseSt[0], setExpandedNoiseId = expNoiseSt[1];
 
@@ -994,6 +1035,8 @@ window.__ModuleLoader__.load({
         var runningProcs = runningSt[0], setRunningProcs = runningSt[1];
         var procSearchSt = React.useState("");
         var procSearch = procSearchSt[0], setProcSearch = procSearchSt[1];
+        var procReSt = React.useState(false);
+        var procRegex = procReSt[0], setProcRegex = procReSt[1];
         var expProcSt = React.useState({});
         var expandedProcs = expProcSt[0], setExpandedProcs = expProcSt[1];
 
@@ -1254,15 +1297,18 @@ window.__ModuleLoader__.load({
           return buildCompactFileTree(splitFiles.user);
         }, [splitFiles.user]);
 
+        var fileMatcher = React.useMemo(function () {
+          return createTextMatcher(fileFilter, fileRegex);
+        }, [fileFilter, fileRegex]);
+
         var visibleTree = React.useMemo(function () {
-          var kw = fileFilter.trim().toLowerCase();
-          var base = (showSystemFiles || kw) ? files : splitFiles.user;
-          if (!kw) return showSystemFiles ? buildCompactFileTree(base) : userTree;
+          var base = (showSystemFiles || fileMatcher.active) ? files : splitFiles.user;
+          if (!fileMatcher.active) return showSystemFiles ? buildCompactFileTree(base) : userTree;
           var matched = base.filter(function (f) {
-            return String(f.path || "").toLowerCase().indexOf(kw) >= 0;
+            return fileMatcher.test(f.path);
           });
           return buildCompactFileTree(matched);
-        }, [files, splitFiles.user, userTree, showSystemFiles, fileFilter]);
+        }, [files, splitFiles.user, userTree, showSystemFiles, fileMatcher]);
 
         var recentUserFiles = React.useMemo(function () {
           var arr = splitFiles.user.map(function (f) {
@@ -1283,17 +1329,20 @@ window.__ModuleLoader__.load({
           return { total: noiseList.length, suggest: suggest, autoMuted: autoMuted, normal: normal };
         }, [noiseList]);
 
+        var noiseMatcher = React.useMemo(function () {
+          return createTextMatcher(noiseSearch, noiseRegex);
+        }, [noiseSearch, noiseRegex]);
+
         var noiseFiltered = React.useMemo(function () {
-          var kw = noiseSearch.trim().toLowerCase();
           return noiseList.filter(function (c) {
             if (noiseFilter !== "all" && c.decision !== noiseFilter) return false;
-            if (kw) {
-              var hay = ((c.pattern || "") + " " + (c.sample_path || "") + " " + (c.process || "")).toLowerCase();
-              if (hay.indexOf(kw) < 0) return false;
+            if (noiseMatcher.active) {
+              var hay = (c.pattern || "") + " " + (c.sample_path || "") + " " + (c.process || "");
+              if (!noiseMatcher.test(hay)) return false;
             }
             return true;
           });
-        }, [noiseList, noiseFilter, noiseSearch]);
+        }, [noiseList, noiseFilter, noiseMatcher]);
 
         var noiseGroups = React.useMemo(function () {
           var map = {};
@@ -2033,7 +2082,6 @@ window.__ModuleLoader__.load({
 
         /* ── 时间线聚合模型（按日期 + 60秒批次聚类 + 24 柱 SVG 活动密度条） ── */
         var timelineModel = React.useMemo(function () {
-          var kw = fileFilter.trim().toLowerCase();
           var base = [];
           // 找出每个文件的最新版本，只有磁盘已删文件的最新版本标记为 del（已删）
           var latestByPath = {};
@@ -2046,8 +2094,8 @@ window.__ModuleLoader__.load({
           }
           for (var j = 0; j < timelineEntries.length; j++) {
             var e = timelineEntries[j];
-            if (!showSystemFiles && !kw && isSystemOrCachePath(e.path)) continue;
-            if (kw && String(e.path || "").toLowerCase().indexOf(kw) < 0) continue;
+            if (!showSystemFiles && !fileMatcher.active && isSystemOrCachePath(e.path)) continue;
+            if (fileMatcher.active && !fileMatcher.test(e.path)) continue;
             var ms = toMs(e.timestamp);
             var pk2 = String(e.path || "").toLowerCase();
             var isLatest = Number(e.version) === latestByPath[pk2];
@@ -2143,7 +2191,7 @@ window.__ModuleLoader__.load({
             minMs: minMs,
             maxMs: maxMs
           };
-        }, [timelineEntries, fileFilter, showSystemFiles, tlKindFilter, tlBucketIdx]);
+        }, [timelineEntries, fileMatcher, showSystemFiles, tlKindFilter, tlBucketIdx]);
 
         var restoreBatch = function (batch) {
           if (!batch || !batch.items || batch.items.length === 0) return;
@@ -2358,11 +2406,21 @@ window.__ModuleLoader__.load({
                 h("span", { className: "fss-search-ico" }, IconSearch()),
                 h("input", {
                   type: "search",
-                  className: "fss-search",
+                  className: "fss-search" + (fileMatcher.invalid ? " invalid" : ""),
                   placeholder: "搜索文件或目录…",
                   value: fileFilter,
                   onChange: function (e) { setFileFilter(e.target.value); }
-                })
+                }),
+                h(
+                  "button",
+                  {
+                    type: "button",
+                    className: "fss-re-btn" + (fileMatcher.invalid ? " invalid" : fileRegex ? " active" : ""),
+                    title: fileMatcher.invalid ? ("正则错误: " + fileMatcher.error) : "正则匹配",
+                    onClick: function () { setFileRegex(!fileRegex); }
+                  },
+                  ".*"
+                )
               ),
               h(
                 "div",
@@ -2608,11 +2666,21 @@ window.__ModuleLoader__.load({
                 h("span", { className: "fss-search-ico" }, IconSearch()),
                 h("input", {
                   type: "search",
-                  className: "fss-search",
+                  className: "fss-search" + (noiseMatcher.invalid ? " invalid" : ""),
                   placeholder: "搜索规则或进程…",
                   value: noiseSearch,
                   onChange: function (e) { setNoiseSearch(e.target.value); }
-                })
+                }),
+                h(
+                  "button",
+                  {
+                    type: "button",
+                    className: "fss-re-btn" + (noiseMatcher.invalid ? " invalid" : noiseRegex ? " active" : ""),
+                    title: noiseMatcher.invalid ? ("正则错误: " + noiseMatcher.error) : "正则匹配",
+                    onClick: function () { setNoiseRegex(!noiseRegex); }
+                  },
+                  ".*"
+                )
               ),
               h(
                 "div",
@@ -2926,13 +2994,16 @@ window.__ModuleLoader__.load({
           return { label: ev.type || "EVENT", color: "var(--md-on-surface-variant)" };
         }
 
+        var procMatcher = React.useMemo(function () {
+          return createTextMatcher(procSearch, procRegex);
+        }, [procSearch, procRegex]);
+
         var filteredRunning = React.useMemo(function () {
-          var kw = procSearch.trim().toLowerCase();
-          if (!kw) return runningProcs;
+          if (!procMatcher.active) return runningProcs;
           return runningProcs.filter(function (p) {
-            return p.name.toLowerCase().indexOf(kw) >= 0 || String(p.pid).indexOf(kw) >= 0;
+            return procMatcher.test(p.name) || procMatcher.test(String(p.pid));
           });
-        }, [runningProcs, procSearch]);
+        }, [runningProcs, procMatcher]);
 
         function renderProcessNode(node, depth) {
           var hasKids = node.children.length > 0;
@@ -3027,11 +3098,21 @@ window.__ModuleLoader__.load({
                     h("span", { className: "fss-search-ico" }, IconSearch()),
                     h("input", {
                       type: "search",
-                      className: "fss-search",
+                      className: "fss-search" + (procMatcher.invalid ? " invalid" : ""),
                       placeholder: "搜索程序…",
                       value: procSearch,
                       onChange: function (e) { setProcSearch(e.target.value); }
-                    })
+                    }),
+                    h(
+                      "button",
+                      {
+                        type: "button",
+                        className: "fss-re-btn" + (procMatcher.invalid ? " invalid" : procRegex ? " active" : ""),
+                        title: procMatcher.invalid ? ("正则错误: " + procMatcher.error) : "正则匹配",
+                        onClick: function () { setProcRegex(!procRegex); }
+                      },
+                      ".*"
+                    )
                   )
                 : null
             ),
@@ -3218,9 +3299,9 @@ window.__ModuleLoader__.load({
             { id: "env", label: "系统与环境" },
             { id: "ext", label: "后缀与模式" }
           ];
-          var ruleSearchKw = ruleSearch.trim().toLowerCase();
+          var ruleMatcher = createTextMatcher(ruleSearch, ruleRegex);
           var ruleSearched = blacklistPatterns.filter(function (pat) {
-            return !ruleSearchKw || String(pat).toLowerCase().indexOf(ruleSearchKw) >= 0;
+            return !ruleMatcher.active || ruleMatcher.test(pat);
           });
           var ruleCatCounts = { all: ruleSearched.length, exact: 0, auto: 0, dir: 0, env: 0, ext: 0 };
           for (var rci = 0; rci < ruleSearched.length; rci++) {
@@ -3632,11 +3713,21 @@ window.__ModuleLoader__.load({
                   h("span", { className: "fss-search-ico" }, IconSearch()),
                   h("input", {
                     type: "search",
-                    className: "fss-search",
+                    className: "fss-search" + (ruleMatcher.invalid ? " invalid" : ""),
                     placeholder: "搜索过滤规则…",
                     value: ruleSearch,
                     onChange: function (e) { setRuleSearch(e.target.value); }
-                  })
+                  }),
+                  h(
+                    "button",
+                    {
+                      type: "button",
+                      className: "fss-re-btn" + (ruleMatcher.invalid ? " invalid" : ruleRegex ? " active" : ""),
+                      title: ruleMatcher.invalid ? ("正则错误: " + ruleMatcher.error) : "正则匹配",
+                      onClick: function () { setRuleRegex(!ruleRegex); }
+                    },
+                    ".*"
+                  )
                 )
               ),
               h(
