@@ -407,7 +407,7 @@ window.__ModuleLoader__.load({
         for (var j = 0; j < node.dirs.length; j++) {
           node.dirs[j] = compactAndAggregate(node.dirs[j]);
         }
-        // 单子目录且无直属文件时合并路径段（如 ~ -> Documents -> PDF 合并为 ~\Documents\PDF）
+        // 单子目录且无直属文件时合并路径段（如 ~ -> Projects -> App 合并为 ~\Projects\App）
         if (node !== root && node.files.length === 0 && node.dirs.length === 1) {
           var only = node.dirs[0];
           only.label = node.label + "\\" + only.label;
@@ -1058,7 +1058,21 @@ window.__ModuleLoader__.load({
               "&context=3" +
               (selectedBranch ? "&branch=" + encodeURIComponent(selectedBranch) : "");
             req = apiGet("/api/diff?" + q).then(function (diff) {
-              if (!cancelled) setViewer({ loading: false, diff: diff, show: null, error: "" });
+              if (cancelled) return;
+              if (!diff.is_binary && !diff.working_deleted && (!diff.hunks || diff.hunks.length === 0)) {
+                var qsSame =
+                  "path=" + encodeURIComponent(selectedFile) +
+                  "&version=" + encodeURIComponent(String(fromV)) +
+                  (selectedBranch ? "&branch=" + encodeURIComponent(selectedBranch) : "");
+                return apiGet("/api/show?" + qsSame)
+                  .then(function (show) {
+                    if (!cancelled) setViewer({ loading: false, diff: diff, show: show, error: "" });
+                  })
+                  .catch(function () {
+                    if (!cancelled) setViewer({ loading: false, diff: diff, show: null, error: "" });
+                  });
+              }
+              setViewer({ loading: false, diff: diff, show: null, error: "" });
             }).catch(function (err) {
               // 兼容旧版守护进程：磁盘原文件已被删除时自动降级展示该快照原文，不报错误红字
               if (!cancelled && /Working file not found|-32004/i.test(String(err && err.message || ""))) {
@@ -1515,6 +1529,20 @@ window.__ModuleLoader__.load({
                 )
               : null;
             if (!viewer.diff.hunks || viewer.diff.hunks.length === 0) {
+              if (viewer.show && !viewer.show.is_binary) {
+                var sameText = viewer.show.content || "";
+                return h(
+                  "div",
+                  null,
+                  deletedBanner,
+                  sameText
+                    ? [
+                        h("div", { key: "hdr", style: { fontSize: 12, color: "var(--md-on-surface-variant)", marginBottom: 10 } }, "无差异 · 已显示原文"),
+                        h("pre", { key: "pre", className: "fss-pre" }, sameText)
+                      ]
+                    : h("div", { className: "fss-empty" }, "空文件")
+                );
+              }
               return h("div", null, deletedBanner, h("div", { className: "fss-empty" }, viewer.diff.working_deleted ? "空文件" : "无差异"));
             }
             return h(
