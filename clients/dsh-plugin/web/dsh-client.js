@@ -1532,10 +1532,7 @@ window.__ModuleLoader__.load({
                   null,
                   deletedBanner,
                   sameText
-                    ? [
-                        h("div", { key: "hdr", style: { fontSize: 12, color: "var(--md-on-surface-variant)", marginBottom: 10 } }, "无差异 · 已显示原文"),
-                        h("pre", { key: "pre", className: "fss-pre" }, sameText)
-                      ]
+                    ? h("pre", { className: "fss-pre" }, sameText)
                     : h("div", { className: "fss-empty" }, "空文件")
                 );
               }
